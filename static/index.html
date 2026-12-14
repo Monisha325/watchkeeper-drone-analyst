@@ -479,6 +479,43 @@
       color: var(--accent);
     }
 
+    .eval-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      margin-top: 10px;
+    }
+    .eval-table th, .eval-table td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    .eval-table th {
+      background: var(--surface-muted);
+      color: var(--text-muted);
+      font-weight: 600;
+      font-size: 12px;
+    }
+    .eval-note {
+      background: var(--amber-soft);
+      border: 1px solid #fde68a;
+      color: var(--amber-text);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+      margin: 10px 0 14px;
+    }
+    .eval-subcard {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      background: var(--surface);
+      margin-bottom: 14px;
+    }
+    .pass-pill { color: #166534; background: #dcfce7; padding: 2px 7px; border-radius: 999px; font-weight: 700; font-size: 11px; }
+    .fail-pill { color: #991b1b; background: #fee2e2; padding: 2px 7px; border-radius: 999px; font-weight: 700; font-size: 11px; }
+
     /* States: Loading, Empty, Error */
     .skeleton {
       height: 76px;
@@ -559,6 +596,7 @@
       <button class="tab-btn" data-tab="history" onclick="switchTab('history')">History</button>
       <button class="tab-btn" data-tab="ask" onclick="switchTab('ask')">Ask</button>
       <button class="tab-btn" data-tab="try" onclick="switchTab('try')">Try it</button>
+      <button class="tab-btn" data-tab="eval" onclick="switchTab('eval')">Evaluation</button>
     </nav>
 
     <!-- TAB 1: OVERVIEW -->
@@ -636,10 +674,10 @@
           <h2 class="panel-title">Ask About This Patrol</h2>
           <span class="pill-muted" id="ask-dataset-pill">Answering from: Simulated patrol day</span>
         </div>
-        <span class="pill-muted">Keyword &amp; FTS5 index search (no LLM)</span>
+        <span class="pill-muted">Gemini typed DB tools + labelled keyword fallback</span>
       </div>
       <p style="margin-top:0;font-size:13px;color:var(--text-muted);">
-        Searches indexed patrol records using SQLite full-text keyword matching. No language model is called here.
+        Gemini answers by calling typed database query functions on the active dataset and cites matching frame IDs. When offline or out of quota, it falls back cleanly to SQLite FTS5 keyword search (labelled on each answer).
       </p>
       <div class="controls-row">
         <input type="text" id="ask-input" placeholder="Ask a plain-English question (e.g. What objects were in the video?)" style="flex:1;min-width:220px;" onkeydown="if(event.key==='Enter') submitAsk()" />
@@ -684,6 +722,17 @@
       <div id="try-result" class="empty-state">
         <strong>No scenario run yet</strong>
         Choose one of the 4 presets above or enter your own sighting.
+      </div>
+    </section>
+
+    <!-- TAB 5: EVALUATION -->
+    <section id="tab-eval" class="panel hidden">
+      <div class="panel-header">
+        <h2 class="panel-title">Measured Evaluation</h2>
+        <a href="/labels-review" style="font-size:13px;font-weight:600;color:var(--accent);text-decoration:none;">Tick real drone frames →</a>
+      </div>
+      <div id="eval-content">
+        <div class="skeleton"></div>
       </div>
     </section>
   </div>
@@ -774,12 +823,13 @@
     }
 
     function switchTab(tab) {
-      ["overview", "history", "ask", "try"].forEach(t => {
+      ["overview", "history", "ask", "try", "eval"].forEach(t => {
         document.getElementById("tab-" + t).classList.toggle("hidden", t !== tab);
       });
       document.querySelectorAll(".tab-btn").forEach(b => {
         b.classList.toggle("active", b.dataset.tab === tab);
       });
+      if (tab === "eval") loadEvaluation();
     }
 
     async function loadAll() {
@@ -1067,24 +1117,37 @@
       box.className = "empty-state";
       box.innerHTML = "<strong>Checking patrol records...</strong>";
       try {
-        const res = await fetch("/api/ask", {
+        const resp = await fetch("/api/ask", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ question: q, dataset: currentDataset }),
-        }).then(r => r.json());
+        });
+        const res = await resp.json();
+        if (!resp.ok) {
+          box.className = "empty-state";
+          box.innerHTML = `<strong>Request blocked (${resp.status})</strong>${esc(res.detail || "Please wait a moment and try again.")}`;
+          return;
+        }
         const cits = res.citations || [];
         const usedLabel = res.dataset_label || datasetMeta(currentDataset).label;
+        const toolsText = (res.tools_called || []).length ? ` • tools: ${(res.tools_called || []).join(", ")}` : "";
+        const engineLabel = res.parser_used === "keyword_fallback"
+          ? "Keyword fallback (FTS5 index)"
+          : `${res.parser_used || "gemini-3.5-flash-lite"}${toolsText}`;
         box.className = "";
         box.innerHTML = `
           <div style="padding:14px 16px;background:var(--surface-muted);border-radius:10px;border:1px solid var(--border);">
-            <div style="margin-bottom:6px;"><span class="pill-muted">Answered from: ${esc(usedLabel)}</span></div>
+            <div style="margin-bottom:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <span class="pill-muted">Answered from: ${esc(usedLabel)}</span>
+              <span class="pill-muted">Engine: ${esc(engineLabel)}</span>
+            </div>
             <div style="font-size:15px;font-weight:600;margin-bottom:8px;">${esc(res.answer)}</div>
             ${cits.length ? `
               <div style="font-size:13px;color:var(--text-muted);margin-bottom:6px;">Supporting sightings:</div>
               <div style="display:grid;gap:6px;">
                 ${cits.map(c => `
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#fff;padding:8px 10px;border-radius:8px;border:1px solid var(--border);">
-                    <span style="font-size:13px;">${esc(c.log_line)}</span>
+                    <span style="font-size:13px;"><code>${esc(c.frame_id)}</code> • ${esc(c.log_line)}</span>
                     <button class="link-btn" onclick="jumpToFrame('${esc(c.frame_id)}')">Show on map →</button>
                   </div>
                 `).join("")}
@@ -1211,6 +1274,135 @@
       box.innerHTML = `<strong>Session reset</strong>Pick a preset above or enter a new sighting.`;
     }
 
+    /* Evaluation Tab */
+    async function loadEvaluation() {
+      const box = document.getElementById("eval-content");
+      try {
+        const ev = await fetch("/api/evaluation").then(r => r.json());
+        const scSum = ev.scenarios?.summary || [];
+        const scRowsMem = ev.scenarios?.rows?.memory_plus_second_look || [];
+        const ho = ev.heldout || {};
+        const kwUn = ho.keyword_unseen || { rows: [], passed: 0, total: 5 };
+        const aiUn = ho.ai_unseen || { rows: [], passed: 0, total: 5 };
+        const af = ho.after_fixes || {};
+        const afKw = af.keyword_after_fixes || { rows: [], passed: 0, total: 5 };
+        const afAi = af.ai_after_fixes || { rows: [], passed: 0, total: 5 };
+        const vid = ev.video_accuracy || {};
+        const vm = vid.metrics || {};
+        const vidAccText = vm.accuracy === null || vm.accuracy === undefined
+          ? "Not rated yet"
+          : `${Math.round(vm.accuracy * 100)}% (${vm.right_count} / ${vm.frames_ticked})`;
+
+        const modeName = m => m === "without_memory"
+          ? "1. Without memory (stateless)"
+          : m === "with_memory"
+            ? "2. With memory"
+            : "3. Memory + second look (simulated)";
+
+        const heldoutCompareRows = (kwUn.rows || []).map((r, i) => {
+          const a = (aiUn.rows || [])[i] || {};
+          const k3 = (afKw.rows || [])[i] || {};
+          const a3 = (afAi.rows || [])[i] || {};
+          const pill = ok => ok
+            ? `<span class="pass-pill">PASS</span>`
+            : `<span class="fail-pill">FAIL</span>`;
+          return `
+            <tr>
+              <td><strong>${esc(r.id)}</strong></td>
+              <td>${esc(r.expected)}</td>
+              <td>${pill(r.result === "PASS")} ${esc(r.actual)}</td>
+              <td>${pill(a.result === "PASS")} ${esc(a.actual)}</td>
+              <td>${pill(Boolean(k3.passed))} ${esc(k3.actual)}${k3.duration_s ? ` (${k3.duration_s}s)` : ""}</td>
+              <td>${pill(Boolean(a3.passed))} ${esc(a3.actual)}${a3.duration_s ? ` (${a3.duration_s}s)` : ""}</td>
+            </tr>`;
+        }).join("");
+
+        box.innerHTML = `
+          <div class="eval-subcard">
+            <h3 style="margin:0 0 6px;font-size:16px;">1. Real Drone Video Accuracy (${esc(vid.clip || "property.mp4")})</h3>
+            <div style="display:flex;gap:18px;flex-wrap:wrap;margin:10px 0;">
+              <div><div style="font-size:12px;color:var(--text-muted);">Accuracy (your ticks only)</div><strong style="font-size:18px;">${esc(vidAccText)}</strong></div>
+              <div><div style="font-size:12px;color:var(--text-muted);">Frames ticked</div><strong style="font-size:18px;">${esc(vm.frames_ticked ?? 0)} / ${esc(vm.total_frames ?? 8)}</strong></div>
+              <div><div style="font-size:12px;color:var(--text-muted);">Missed objects</div><strong style="font-size:18px;">${esc(vm.missed_objects ?? 0)}</strong></div>
+              <div><div style="font-size:12px;color:var(--text-muted);">Invented objects</div><strong style="font-size:18px;">${esc(vm.invented_objects ?? 0)}</strong></div>
+            </div>
+            <div style="font-size:13px;color:var(--text-muted);">
+              Vision model: <code>${esc(vid.provider || "gemini-3.5-flash-lite")}</code> • ${esc(vid.groq_benchmark || "")}
+            </div>
+          </div>
+
+          <div class="eval-subcard">
+            <h3 style="margin:0 0 6px;font-size:16px;">2. Approved Scenarios S1–S15 (Ablation Study)</h3>
+            <div class="eval-note">
+              <strong>Note:</strong> ${esc(ev.scenarios?.tuned_note || "Tuned on S1–S15.")}
+            </div>
+            <table class="eval-table">
+              <thead>
+                <tr><th>Mode</th><th>Passed</th><th>Precision</th><th>Recall</th><th>False alarms</th><th>Missed</th><th>Entity errors</th></tr>
+              </thead>
+              <tbody>
+                ${scSum.map(row => `
+                  <tr>
+                    <td><strong>${esc(modeName(row.mode))}</strong></td>
+                    <td>${row.passed} / ${row.total}</td>
+                    <td>${Number(row.precision).toFixed(2)}</td>
+                    <td>${Number(row.recall).toFixed(2)}</td>
+                    <td>${row.fp}</td>
+                    <td>${row.fn}</td>
+                    <td>${row.entity_errors}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+            <details style="margin-top:10px;">
+              <summary style="cursor:pointer;font-size:13px;font-weight:600;color:var(--accent);">Show all ${scRowsMem.length} scenarios (Mode 3 details)</summary>
+              <table class="eval-table">
+                <thead><tr><th>ID</th><th>Scenario</th><th>Expected</th><th>Got</th><th>Note</th></tr></thead>
+                <tbody>
+                  ${scRowsMem.map(r => `
+                    <tr>
+                      <td><strong>${esc(r.sid)}</strong></td>
+                      <td>${esc(r.description)}</td>
+                      <td>${esc(r.expected)}</td>
+                      <td>${esc(r.got)}</td>
+                      <td>${r.used_second_look ? '<span class="pill-muted">Simulated 2nd look</span>' : '—'}</td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </details>
+          </div>
+
+          <div class="eval-subcard">
+            <h3 style="margin:0 0 6px;font-size:16px;">3. Five-Sentence Held-Out Test (All Three Stages)</h3>
+            <div style="display:flex;gap:14px;flex-wrap:wrap;margin:8px 0 10px;">
+              <span class="pill-muted">Stage 1 (Keyword, unseen): <strong>${kwUn.passed}/${kwUn.total}</strong></span>
+              <span class="pill-muted">Stage 2 (Gemini AI, unseen): <strong>${aiUn.passed}/${aiUn.total}</strong></span>
+              <span class="pill-muted">Stage 3 (After fixes — no longer unseen): Keyword <strong>${afKw.passed}/${afKw.total}</strong>, AI <strong>${afAi.passed}/${afAi.total}</strong></span>
+            </div>
+            <table class="eval-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Expected</th>
+                  <th>Stage 1: Keyword (unseen)</th>
+                  <th>Stage 2: AI (unseen)</th>
+                  <th>Stage 3: Keyword (after fixes)</th>
+                  <th>Stage 3: AI (after fixes)</th>
+                </tr>
+              </thead>
+              <tbody>${heldoutCompareRows}</tbody>
+            </table>
+            <p style="font-size:12px;color:var(--text-muted);margin:10px 0 0;">
+              <strong>H2</strong> moved from FAIL to PASS once stated durations ("for 8 minutes" -> 480s), idling=stationary, and driveway entrance R5 support were added. <strong>H3</strong> still fails (21:30 is outside the owner-approved 22:00–05:00 night window and no gate-tampering rule exists).
+            </p>
+          </div>
+        `;
+      } catch {
+        box.innerHTML = `<div class="empty-state"><strong>Could not load evaluation data</strong>Please try again.</div>`;
+      }
+    }
+
     const initParams = new URLSearchParams(window.location.search);
     const initDs = initParams.get("dataset");
     if (initDs === "video" || initDs === "simulated") {
@@ -1219,7 +1411,7 @@
 
     loadAll().then(() => {
       const tab = initParams.get("tab");
-      if (tab && ["overview", "history", "ask", "try"].includes(tab)) {
+      if (tab && ["overview", "history", "ask", "try", "eval"].includes(tab)) {
         switchTab(tab);
       }
       const why = initParams.get("why");

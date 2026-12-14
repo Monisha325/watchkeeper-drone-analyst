@@ -290,6 +290,16 @@ class WatchkeeperDB:
         row = self.conn.execute("SELECT value FROM kv_meta WHERE key = ?", (key,)).fetchone()
         return row["value"] if row else None
 
+    def get_entities(self, entity_type: Optional[str] = None) -> list[dict[str, Any]]:
+        if entity_type:
+            rows = self.conn.execute(
+                "SELECT * FROM entities WHERE LOWER(entity_type) = ? ORDER BY last_seen DESC",
+                (entity_type.lower(),),
+            ).fetchall()
+        else:
+            rows = self.conn.execute("SELECT * FROM entities ORDER BY last_seen DESC").fetchall()
+        return [dict(r) for r in rows]
+
     def save_site_state(self, state: SiteState) -> None:
         cur = self.conn.cursor()
         cur.execute(

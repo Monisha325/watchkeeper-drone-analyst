@@ -21,3 +21,12 @@ This file records what AI tools generated, the prompts/context used, and every h
 - **Prompt / Context:** Build entity memory (`"possibly the same"`), second-look verification, 3-way S1–S15 ablation, licensed drone video sampler, `ModelAdapter` (`gemini-3.5-flash-lite` primary + Groq `qwen/qwen3.8-27b` fallback) with disk caching, real video crop second look, and LLM-with-keyword-fallback for `"Try it"`.
 - **What AI Generated:** Full Phase 2 & 3 modules, 20-frame hand-labelled dataset, real Gemini benchmark + crop second look, and 37 passing `pytest` tests.
 - **What Human Changed / Approved:** *(Pending Phase 3 review & optional `GROQ_API_KEY` for side-by-side comparison)*
+
+
+## Phase 3b–5 — Property Video, Dual Dashboard, Tool-Calling Ask, & Final Deliverables
+- **Component:** `watchkeeper/{video,telemetry,memory,pipeline,qa,api}.py`, `scripts/{build_seed,sample_video,eval_heldout_after_fixes,eval_scenarios,smoke_test}.py`, `static/{index,labels_review}.html`, `README.md`, `REPORT_OUTLINE.md`, `VIDEO_SHOT_LIST.md`, `COMPLIANCE.md`, `DECISIONS.md`, `LICENSES.md`.
+- **Prompt / Context:** Replace motorway clip with Pexels `property.mp4`; fix held-out parser/zone gaps generally; preserve both simulated patrol alerts and real video behind a top switch; make public `/labels-review` ticks read-only; implement Gemini typed-DB-tool Q&A with rate limiting and labelled fallback; add live `Evaluation` tab; keep plain HTML UI and skip Groq benchmark; compile `README.md`, `REPORT_OUTLINE.md`, and `VIDEO_SHOT_LIST.md`.
+- **What AI Generated:** Orbiting-camera telemetry/memory updates, dual-DB `build_seed.py`, dataset-aware UI & API endpoints, loopback/proxy guard for human ticks, Gemini `functionDeclarations` Q&A wrapper (`watchkeeper/qa.py`), reproducible post-fix held-out script, live `Evaluation` tab, scale cost math, and final documentation files.
+- **What Human Changed / Approved:**
+  - Supplied held-out evaluation sentences (`H1`–`H5`), enforced unseen logging discipline (`3/5`), then directed the 4 general post-mortem fixes (`4/5`).
+  - Rejected AI-written accuracy labels (`video_labels.json`) in favor of owner-only `/labels-review` ticks, requested the dual-dataset switch so default Overview shows alerts alongside real video, enforced local-only writable / public-read-only ticks, chose plain HTML over React, and explicitly skipped the Groq benchmark.

@@ -307,3 +307,104 @@ def test_public_ticks_endpoint_is_readonly_when_remote_or_render(tmp_path, monke
         ).status_code
         == 403
     )
+
+
+def test_ask_uses_gemini_typed_db_tools_cites_real_frames_and_falls_back(monkeypatch) -> None:
+    """Gemini tool-calling Ask invokes typed DB tools, strips fake IDs, and falls back to keyword search if tools aren't called."""
+    from watchkeeper.api import _get_seed_db
+    from watchkeeper.qa import answer_question_with_tools
+
+    db = _get_seed_db("simulated")
+    try:
+        calls = {"n": 0}
+
+        def fake_post_with_tool(url, params, body, timeout_s):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return {
+                    "candidates": [
+                        {
+                            "content": {
+                                "parts": [
+                                    {"functionCall": {"name": "search_sightings", "args": {"query": "F150"}}}
+                                ]
+                            }
+                        }
+                    ]
+                }
+            return {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": '{"answer": "A blue Ford F150 was seen twice (f004, f005).", "frame_ids": ["f004", "f005", "fake_999"]}'
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+
+        res_ai = answer_question_with_tools(
+            question="Any F150 trucks?",
+            db=db,
+            dataset="simulated",
+            dataset_label="Simulated patrol day",
+            post_fn=fake_post_with_tool,
+        )
+        assert res_ai["parser_used"] == "gemini-3.5-flash-lite"
+        assert res_ai["tools_called"] == ["search_sightings"]
+        assert res_ai["dataset"] == "simulated"
+        assert "[Simulated patrol day]" in res_ai["answer"]
+        assert [c["frame_id"] for c in res_ai["citations"]] == ["f004", "f005"]
+
+        # If Gemini tries to answer without calling any typed DB tool, reject and fall back cleanly
+        def fake_post_no_tools(url, params, body, timeout_s):
+            return {"candidates": [{"content": {"parts": [{"text": '{"answer": "Guessed answer", "frame_ids": []}'}]}}]}
+
+        res_fb = answer_question_with_tools(
+            question="show all truck events",
+            db=db,
+            dataset="simulated",
+            dataset_label="Simulated patrol day",
+            post_fn=fake_post_no_tools,
+        )
+        assert res_fb["parser_used"] == "keyword_fallback"
+        assert res_fb["tools_called"] == ["keyword_fts5_fallback"]
+        assert "[Simulated patrol day]" in res_fb["answer"]
+        assert len(res_fb["citations"]) >= 1
+    finally:
+        db.close()
+
+
+def test_ask_rate_limit_and_evaluation_endpoint(tmp_path, monkeypatch) -> None:
+    """/api/ask enforces rate limit (HTTP 429) and /api/evaluation exposes scenarios, 3-stage held-out, and human ticks."""
+    import watchkeeper.api as api_mod
+    from watchkeeper.api import ASK_RATE_LIMIT_MAX_REQUESTS, _ASK_RATE_BUCKETS
+
+    _ASK_RATE_BUCKETS.clear()
+    ticks_file = tmp_path / "eval_ticks.json"
+    monkeypatch.setattr(api_mod, "TICKS_PATH", ticks_file)
+    client = TestClient(app)
+    try:
+        for _ in range(ASK_RATE_LIMIT_MAX_REQUESTS):
+            r = client.post("/api/ask", json={"question": "helicopter", "dataset": "simulated"})
+            assert r.status_code == 200
+            assert r.json()["parser_used"] in {"gemini-3.5-flash-lite", "keyword_fallback"}
+
+        r_over = client.post("/api/ask", json={"question": "helicopter", "dataset": "simulated"})
+        assert r_over.status_code == 429
+        assert "Retry-After" in r_over.headers
+
+        r_ev = client.get("/api/evaluation")
+        assert r_ev.status_code == 200
+        ev = r_ev.json()
+        assert len(ev["scenarios"]["summary"]) == 3
+        assert ev["heldout"]["keyword_unseen"]["passed"] == 3
+        assert ev["heldout"]["ai_unseen"]["passed"] == 3
+        assert ev["heldout"]["after_fixes"]["keyword_after_fixes"]["passed"] == 4
+        assert ev["video_accuracy"]["metrics"]["accuracy"] is None
+        assert "skipped" in ev["video_accuracy"]["groq_benchmark"].lower()
+    finally:
+        _ASK_RATE_BUCKETS.clear()

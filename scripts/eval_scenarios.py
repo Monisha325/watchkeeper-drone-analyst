@@ -372,6 +372,37 @@ def _run_scenario(sc: Scenario, mode: str) -> dict:
     }
 
 
+def compute_evaluation_report() -> dict:
+    """Return structured ablation metrics and per-scenario rows for S1-S15."""
+    scenarios = build_approved_scenarios()
+    modes = ["without_memory", "with_memory", "memory_plus_second_look"]
+    summary = []
+    rows_by_mode = {}
+    for m in modes:
+        rows = [_run_scenario(sc, m) for sc in scenarios]
+        rows_by_mode[m] = rows
+        passed = sum(1 for r in rows if r["passed"])
+        tp = sum(r["tp"] for r in rows)
+        fp = sum(r["fp"] for r in rows)
+        fn = sum(r["fn"] for r in rows)
+        prec = round(tp / (tp + fp), 2) if (tp + fp) else 0.0
+        rec = round(tp / (tp + fn), 2) if (tp + fn) else 0.0
+        ent_err = sum(r["entity_errors"] for r in rows)
+        summary.append(
+            {
+                "mode": m,
+                "passed": passed,
+                "total": len(rows),
+                "precision": prec,
+                "recall": rec,
+                "fp": fp,
+                "fn": fn,
+                "entity_errors": ent_err,
+            }
+        )
+    return {"summary": summary, "rows": rows_by_mode}
+
+
 def evaluate_all() -> None:
     scenarios = build_approved_scenarios()
     modes = ["without_memory", "with_memory", "memory_plus_second_look"]

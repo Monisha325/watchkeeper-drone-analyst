@@ -73,10 +73,16 @@ def run_smoke_test(base_url: str, timeout_s: float = 90.0) -> None:
     assert r_ask_vid.status_code == 200 and "Real drone video" in r_ask_vid.json()["answer"]
     print(f"[PASS] /api/ask (video) -> {r_ask_vid.json()['answer']}")
 
-    # 6. Check /api/video-labels-review loads cleanly
+    # 6. Check /api/video-labels-review & /api/evaluation load cleanly
     r_rev = client.get(f"{base}/api/video-labels-review")
     assert r_rev.status_code == 200 and len(r_rev.json()["items"]) == 8
     print(f"[PASS] /api/video-labels-review -> {len(r_rev.json()['items'])} items, can_edit={r_rev.json()['can_edit']}")
+
+    r_eval = client.get(f"{base}/api/evaluation")
+    assert r_eval.status_code == 200
+    ev = r_eval.json()
+    assert len(ev["scenarios"]["summary"]) == 3 and ev["heldout"]["keyword_unseen"]["passed"] == 3
+    print(f"[PASS] /api/evaluation -> scenarios modes={len(ev['scenarios']['summary'])}, heldout after_fixes={ev['heldout']['after_fixes']['keyword_after_fixes']['passed']}/5")
 
     # 7. Check Try-it isolated session (multi-frame dwell starting 23:57:30 -> 00:01:05) + reset
     sid = "smoke_test_session"

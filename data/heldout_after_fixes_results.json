@@ -1,0 +1,146 @@
+{
+  "note": "Re-run AFTER general fixes (stated durations, idling/driveway_entrance R5, side/back gate -> main_gate). No longer an unseen held-out test.",
+  "generated_at": "2026-12-14T12:40:32.163901+00:00",
+  "keyword_after_fixes": {
+    "passed": 4,
+    "total": 5,
+    "rows": [
+      {
+        "id": "H1",
+        "text": "At 7:15 am, a neighbour's cat jumps onto the porch wall, sits for a moment, and hops down.",
+        "timestamp": "2026-12-14T07:15:00Z",
+        "parser_used": "deterministic_text",
+        "understood": "none (unrecognized)",
+        "zone": "unknown",
+        "duration_s": null,
+        "expected": "No alert",
+        "actual": "No alert",
+        "rule": null,
+        "passed": true
+      },
+      {
+        "id": "H2",
+        "text": "At 1:40 pm, an unmarked white cargo van idles near the driveway entrance for 8 minutes with no one stepping out.",
+        "timestamp": "2026-12-14T13:40:00Z",
+        "parser_used": "deterministic_text",
+        "understood": "white van (stationary at driveway)",
+        "zone": "driveway",
+        "duration_s": 480.0,
+        "expected": "LOW",
+        "actual": "LOW",
+        "rule": "R5_stationary_vehicle_gate_or_garage",
+        "passed": true
+      },
+      {
+        "id": "H3",
+        "text": "At 9:30 pm, someone in a dark hoodie tries the side gate latch once, pauses, and walks back toward the road.",
+        "timestamp": "2026-12-14T21:30:00Z",
+        "parser_used": "deterministic_text",
+        "understood": "person (spotted at main_gate)",
+        "zone": "main_gate",
+        "duration_s": null,
+        "expected": "MEDIUM",
+        "actual": "No alert",
+        "rule": null,
+        "passed": false
+      },
+      {
+        "id": "H4",
+        "text": "At 2:10 am, a person climbs over the back garden fence carrying a flashlight.",
+        "timestamp": "2026-12-14T02:10:00Z",
+        "parser_used": "deterministic_text",
+        "understood": "person (spotted at perimeter)",
+        "zone": "perimeter",
+        "duration_s": null,
+        "expected": "HIGH",
+        "actual": "HIGH",
+        "rule": "R4_person_perimeter_or_restricted",
+        "passed": true
+      },
+      {
+        "id": "H5",
+        "text": "At 3:45 pm, thick grey smoke begins pouring out from under the garage eaves.",
+        "timestamp": "2026-12-14T15:45:00Z",
+        "parser_used": "deterministic_text",
+        "understood": "smoke (rising at garage)",
+        "zone": "garage",
+        "duration_s": null,
+        "expected": "CRITICAL",
+        "actual": "CRITICAL",
+        "rule": "R6_smoke_or_fire",
+        "passed": true
+      }
+    ]
+  },
+  "ai_after_fixes": {
+    "passed": 4,
+    "total": 5,
+    "rows": [
+      {
+        "id": "H1",
+        "text": "At 7:15 am, a neighbour's cat jumps onto the porch wall, sits for a moment, and hops down.",
+        "timestamp": "2026-12-14T07:15:00Z",
+        "parser_used": "gemini-3.5-flash-lite",
+        "understood": "none (unrecognized)",
+        "zone": "unknown",
+        "duration_s": null,
+        "expected": "No alert",
+        "actual": "No alert",
+        "rule": null,
+        "passed": true
+      },
+      {
+        "id": "H2",
+        "text": "At 1:40 pm, an unmarked white cargo van idles near the driveway entrance for 8 minutes with no one stepping out.",
+        "timestamp": "2026-12-14T13:40:00Z",
+        "parser_used": "gemini-3.5-flash-lite",
+        "understood": "white van (stationary at driveway)",
+        "zone": "driveway",
+        "duration_s": 480.0,
+        "expected": "LOW",
+        "actual": "LOW",
+        "rule": "R5_stationary_vehicle_gate_or_garage",
+        "passed": true
+      },
+      {
+        "id": "H3",
+        "text": "At 9:30 pm, someone in a dark hoodie tries the side gate latch once, pauses, and walks back toward the road.",
+        "timestamp": "2026-12-14T21:30:00Z",
+        "parser_used": "gemini-3.5-flash-lite",
+        "understood": "dark person (moving at main_gate)",
+        "zone": "main_gate",
+        "duration_s": null,
+        "expected": "MEDIUM",
+        "actual": "No alert",
+        "rule": null,
+        "passed": false
+      },
+      {
+        "id": "H4",
+        "text": "At 2:10 am, a person climbs over the back garden fence carrying a flashlight.",
+        "timestamp": "2026-12-14T02:10:00Z",
+        "parser_used": "gemini-3.5-flash-lite",
+        "understood": "person (moving at perimeter)",
+        "zone": "perimeter",
+        "duration_s": null,
+        "expected": "HIGH",
+        "actual": "HIGH",
+        "rule": "R4_person_perimeter_or_restricted",
+        "passed": true
+      },
+      {
+        "id": "H5",
+        "text": "At 3:45 pm, thick grey smoke begins pouring out from under the garage eaves.",
+        "timestamp": "2026-12-14T15:45:00Z",
+        "parser_used": "gemini-3.5-flash-lite",
+        "understood": "grey smoke (rising at garage)",
+        "zone": "garage",
+        "duration_s": null,
+        "expected": "CRITICAL",
+        "actual": "CRITICAL",
+        "rule": "R6_smoke_or_fire",
+        "passed": true
+      }
+    ]
+  }
+}

@@ -21,6 +21,7 @@ from watchkeeper import __version__
 from watchkeeper.db import WatchkeeperDB
 from watchkeeper.llm import ModelAdapter
 from watchkeeper.pipeline import WatchkeeperPipeline
+from watchkeeper.qa import answer_question_with_tools
 from watchkeeper.schemas import FrameInput, TelemetryPoint
 from watchkeeper.telemetry import PropertyMap
 
@@ -32,9 +33,11 @@ VIDEO_FRAMES_DIR = BASE_DIR / "data" / "video_frames"
 
 DatasetName = Literal["simulated", "video"]
 
-# Public "Try it" rate limiting & session cap to protect API quota and free-tier RAM
+# Public "Try it" & "Ask" rate limiting & session cap to protect API quota and free-tier RAM
 TRY_RATE_LIMIT_MAX_REQUESTS = 10
 TRY_RATE_LIMIT_WINDOW_SECONDS = 60
+ASK_RATE_LIMIT_MAX_REQUESTS = 15
+ASK_RATE_LIMIT_WINDOW_SECONDS = 60
 MAX_TRY_SESSIONS = 100
 
 app = FastAPI(title="Watchkeeper — Drone Security Analyst Agent", version=__version__)
@@ -49,25 +52,44 @@ app.add_middleware(
 # Isolated in-memory pipelines for Try-it visitor sessions (resets cleanly on restart/reset)
 _TRY_SESSIONS: dict[str, WatchkeeperPipeline] = {}
 _TRY_RATE_BUCKETS: dict[str, deque[float]] = {}
+_ASK_RATE_BUCKETS: dict[str, deque[float]] = {}
 
 
-def _enforce_try_rate_limit(client_key: str) -> None:
+def _enforce_sliding_rate_limit(
+    buckets: dict[str, deque[float]],
+    client_key: str,
+    max_requests: int,
+    window_seconds: int,
+    scope: str,
+) -> None:
     now = time.monotonic()
-    bucket = _TRY_RATE_BUCKETS.setdefault(client_key, deque())
-    cutoff = now - TRY_RATE_LIMIT_WINDOW_SECONDS
+    bucket = buckets.setdefault(client_key, deque())
+    cutoff = now - window_seconds
     while bucket and bucket[0] < cutoff:
         bucket.popleft()
-    if len(bucket) >= TRY_RATE_LIMIT_MAX_REQUESTS:
-        retry_after = max(1, int(TRY_RATE_LIMIT_WINDOW_SECONDS - (now - bucket[0])) + 1)
+    if len(bucket) >= max_requests:
+        retry_after = max(1, int(window_seconds - (now - bucket[0])) + 1)
         raise HTTPException(
             status_code=429,
             detail=(
-                f"Rate limit exceeded on public Try it: max {TRY_RATE_LIMIT_MAX_REQUESTS} "
-                f"requests per {TRY_RATE_LIMIT_WINDOW_SECONDS}s."
+                f"Rate limit exceeded on public {scope}: max {max_requests} "
+                f"requests per {window_seconds}s."
             ),
             headers={"Retry-After": str(retry_after)},
         )
     bucket.append(now)
+
+
+def _enforce_try_rate_limit(client_key: str) -> None:
+    _enforce_sliding_rate_limit(
+        _TRY_RATE_BUCKETS, client_key, TRY_RATE_LIMIT_MAX_REQUESTS, TRY_RATE_LIMIT_WINDOW_SECONDS, "Try it"
+    )
+
+
+def _enforce_ask_rate_limit(client_key: str) -> None:
+    _enforce_sliding_rate_limit(
+        _ASK_RATE_BUCKETS, client_key, ASK_RATE_LIMIT_MAX_REQUESTS, ASK_RATE_LIMIT_WINDOW_SECONDS, "Ask"
+    )
 
 
 def _dataset_label(dataset: DatasetName) -> str:
@@ -233,7 +255,9 @@ def get_summary(dataset: DatasetName = Query(default="simulated")) -> dict[str, 
 
 
 @app.post("/api/ask")
-def ask_question(payload: AskRequest) -> dict[str, Any]:
+def ask_question(request: Request, payload: AskRequest) -> dict[str, Any]:
+    client_host = request.client.host if request.client else "unknown"
+    _enforce_ask_rate_limit(client_host)
     q = payload.question.strip()
     if not q:
         raise HTTPException(status_code=400, detail="Question cannot be empty.")
@@ -242,46 +266,12 @@ def ask_question(payload: AskRequest) -> dict[str, Any]:
     ds_label = _dataset_label(ds)
     db = _get_seed_db(ds)
     try:
-        q_low = q.lower()
-        frames = db.get_frames()
-        if "what objects" in q_low or "objects were" in q_low:
-            seen: dict[str, list[str]] = {}
-            for f in frames:
-                for obj in f.get("objects", []):
-                    label = " ".join(p for p in [obj.get("color"), obj.get("make_model") or obj.get("object_type")] if p)
-                    seen.setdefault(label, []).append(f["frame_id"])
-            if not seen:
-                return {
-                    "dataset": ds,
-                    "dataset_label": ds_label,
-                    "answer": f"[{ds_label}] No objects were detected in the recorded patrol.",
-                    "citations": [],
-                }
-            desc = ", ".join(f"{label} ({len(fids)} sighting{'s' if len(fids) > 1 else ''})" for label, fids in seen.items())
-            cits = [{"frame_id": f["frame_id"], "timestamp": f["timestamp"], "log_line": f["log_line"]} for f in frames if f.get("objects")]
-            return {
-                "dataset": ds,
-                "dataset_label": ds_label,
-                "answer": f"[{ds_label}] Observed across this patrol: {desc}.",
-                "citations": cits,
-            }
-
-        matches = db.query_events(q=q)
-        if not matches:
-            return {
-                "dataset": ds,
-                "dataset_label": ds_label,
-                "answer": f"[{ds_label}] No matching evidence found in {ds_label.lower()}.",
-                "citations": [],
-            }
-        lines = [f"{m['log_line']}" for m in matches[:4]]
-        cits = [{"frame_id": m["frame_id"], "timestamp": m["timestamp"], "log_line": m["log_line"]} for m in matches]
-        return {
-            "dataset": ds,
-            "dataset_label": ds_label,
-            "answer": f"[{ds_label}] Found {len(matches)} matching patrol event(s): " + " ".join(lines),
-            "citations": cits,
-        }
+        return answer_question_with_tools(
+            question=q,
+            db=db,
+            dataset=ds,
+            dataset_label=ds_label,
+        )
     finally:
         db.close()
 
@@ -526,6 +516,86 @@ def clear_video_review_ticks(request: Request) -> dict[str, Any]:
     finally:
         db.close()
     return {"status": "cleared", "metrics": _compute_human_metrics({}, total)}
+
+
+def _parse_heldout_md_table(path: Path) -> list[dict[str, str]]:
+    """Parse markdown table rows from heldout_results.md or heldout_ai_results.md without modifying the files."""
+    if not path.exists():
+        return []
+    rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.startswith("| **H"):
+            continue
+        cells = [c.strip().replace("<br>", " • ").replace("**", "").replace("`", "") for c in line.strip().strip("|").split("|")]
+        if len(cells) >= 7:
+            rows.append(
+                {
+                    "id": cells[0],
+                    "input": cells[1],
+                    "understood": cells[2],
+                    "expected": cells[3],
+                    "actual": cells[4],
+                    "result": cells[5],
+                    "why": cells[6],
+                }
+            )
+    return rows
+
+
+@app.get("/api/evaluation")
+def get_evaluation() -> dict[str, Any]:
+    from scripts.eval_heldout_after_fixes import run_heldout_after_fixes
+    from scripts.eval_scenarios import compute_evaluation_report
+
+    scenarios_report = compute_evaluation_report()
+
+    kw_unseen = _parse_heldout_md_table(BASE_DIR / "data" / "heldout_results.md")
+    ai_unseen = _parse_heldout_md_table(BASE_DIR / "data" / "heldout_ai_results.md")
+    after_fixes_p = BASE_DIR / "data" / "heldout_after_fixes_results.json"
+    after_fixes = (
+        json.loads(after_fixes_p.read_text(encoding="utf-8"))
+        if after_fixes_p.exists()
+        else run_heldout_after_fixes(save=False)
+    )
+
+    vdb = _get_seed_db("video")
+    try:
+        total_video_frames = len(vdb.get_frames())
+    finally:
+        vdb.close()
+    ticks = _load_human_ticks()
+    video_metrics = _compute_human_metrics(ticks, total_video_frames)
+
+    return {
+        "scenarios": {
+            "tuned_note": (
+                "S1–S15 thresholds and rules were tuned after owner approval of these expected levels "
+                "(so this measures system ablation, not unseen generalization). S6 and S12 rely on a scripted simulated second look."
+            ),
+            **scenarios_report,
+        },
+        "heldout": {
+            "keyword_unseen": {
+                "label": "Stage 1: Original keyword parser (unseen, before fixes)",
+                "passed": sum(1 for r in kw_unseen if r["result"].upper() == "PASS"),
+                "total": len(kw_unseen),
+                "rows": kw_unseen,
+            },
+            "ai_unseen": {
+                "label": "Stage 2: Gemini AI parser (unseen, before prompt/rule fixes)",
+                "passed": sum(1 for r in ai_unseen if r["result"].upper() == "PASS"),
+                "total": len(ai_unseen),
+                "rows": ai_unseen,
+            },
+            "after_fixes": after_fixes,
+        },
+        "video_accuracy": {
+            "clip": "Drone House in the Suburbs (Pexels #17170558 — 8 daytime sampled frames)",
+            "provider": "gemini-3.5-flash-lite",
+            "groq_benchmark": "Skipped by owner decision (Groq qwen/qwen3.8-27b comparison not run; Groq 8,000 TPM limit documented in DECISIONS.md).",
+            "metrics": video_metrics,
+        },
+    }
 
 
 if STATIC_DIR.exists():

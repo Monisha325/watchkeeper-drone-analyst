@@ -47,3 +47,28 @@
 - **Alternatives Considered:** Synthetic video generation; retrying DNS failures on interactive `"Try it"` requests.
 - **Why:** Real aerial drone footage tests genuine overhead object/color perception (`obj_acc=1.0`, `color_acc=1.0`, `valid_json=1.0`, `3,875.3ms` avg latency), while failing fast on `httpx.ConnectError` prevents 30s+ UI/test stalls when offline or sandboxed.
 - **What Failed / Trade-offs:** Initial `ModelAdapter._call_gemini` retried 3x on offline DNS errors, slowing `pytest` to `31.99s`; adding fast-fail on `ConnectError` brought `pytest` back to `2.45s`. Groq `qwen/qwen3.8-27b` comparison awaits `GROQ_API_KEY`.
+
+
+## D009 — General Fixes After Unseen Held-Out Evaluation (`H2` & Unknown Input)
+- **Decision:** After locking the original unseen `3/5` keyword and `3/5` AI held-out records (`data/heldout_results.md`, `data/heldout_ai_results.md`), implemented four general improvements without altering owner-approved S1–S15 rules: (1) stated-duration extraction for typed text (`"for 8 minutes"` -> `480s`), (2) mapping `"idling"` / `"waiting"` / `"parked"` to `stationary` and supporting `driveway` / `"driveway entrance"` in `R5`, (3) mapping `"side gate"` / `"back gate"` to `main_gate` rather than `perimeter`, and (4) explicit `"I did not understand this"` response on unrecognized Try-it inputs.
+- **Alternatives Considered:** Overfitting special-case regexes for `H3` (`21:30` outside `22:00–05:00`); silencing failures.
+- **Why:** Fixes real general usability weaknesses exposed by held-out testing while preserving honest `4/5` post-fix tracking in `scripts/eval_heldout_after_fixes.py` (`H3` stays a documented rule-scope gap).
+- **What Failed / Trade-offs:** Post-fix `4/5` is explicitly labeled **"no longer an unseen test"**.
+
+## D010 — Property Video Replacement (`property.mp4`) & Skipping Groq Comparison
+- **Decision:** Replaced the earlier motorway clip (kept only as an archived historical experiment in `data/video_eval_results.json`) with `property.mp4` (*Drone House in the Suburbs*, Pexels `#17170558`), sampled 8 daytime frames with simulated orbiting telemetry, updated `telemetry.py` (`SourceType.VIDEO` trusts visual `zone_cue`) and `memory.py` (orbiting stationary vehicles preserve continuity without inflating `visit_counts_today`), and removed AI-authored `video_labels.json` in favor of owner-ticked `/labels-review`. Skipped the Groq `qwen/qwen3.8-27b` side-by-side benchmark by owner decision.
+- **Alternatives Considered:** Synthesizing night/person overlays on daytime footage; keep AI-written video labels; benchmark Groq without a configured key.
+- **Why:** An orbiting drone over a suburban house tests realistic property geometry without faking alerts (`0` alerts is truthful for daytime parked street cars), and accuracy metrics must come solely from independent human ground truth.
+- **What Failed / Trade-offs:** Early Phase 3 motorway `1.0` scores reflected motorway vehicles rather than residential patrol footage and could not be used to claim property-video accuracy.
+
+## D011 — Dual-Dataset Top Switch & Local-Only Writable Ticks
+- **Decision:** Build and serve both `data/seed.db` (`Simulated patrol day`, default, 3 alerts including `"Person loitering at main gate, 00:01."`) and `data/video_seed.db` (`Real drone video`, `property.mp4`, 0 alerts) behind a top-bar switcher across Overview, History (Search), and Ask; enforce read-only public `/labels-review` ticks via loopback + proxy-header + `RENDER` env checks (`HTTP 403` remotely).
+- **Alternatives Considered:** Overwriting scripted patrol alerts with the 0-alert video DB; leaving `/labels-review` writable on the public Render host.
+- **Why:** Visitors need immediate visibility of Watchkeeper's alert & memory workflow on the landing view AND transparent access to the real drone video without losing owner-verified ticks on ephemeral/public instances.
+- **What Failed / Trade-offs:** Requires ticking frames locally on `http://127.0.0.1:8000/labels-review` and committing `data/property_human_ticks.json` before deploying.
+
+## D012 — Plain HTML Dashboard, Gemini Typed-Tool Q&A, & Live Evaluation Tab
+- **Decision:** Keep the zero-build single-file HTML/CSS/JS dashboard (`static/index.html`, no React by owner decision), add a 5th `Evaluation` tab backed by `/api/evaluation` (S1–S15 tuned ablation, 3-stage 5-sentence held-out comparison, and ticks-only video accuracy), and upgrade `/api/ask` (`watchkeeper/qa.py`) so Gemini answers ONLY by calling 4 typed `WatchkeeperDB` functions (`search_sightings`, `get_patrol_alerts`, `get_site_overview`, `list_tracked_entities`) under a sliding rate limit (`15 req/60s`), citing grounded `frame_id`s and falling back cleanly to labelled SQLite FTS5 `keyword_fallback`.
+- **Alternatives Considered:** Migrating UI to React + Vite; letting Gemini answer from prompt history without tool calls.
+- **Why:** Eliminates Node build complexity while satisfying every functional Q&A, citation, isolation, and evaluation requirement with verifiable non-hallucinated database citations.
+- **What Failed / Trade-offs:** No React component library; Q&A falls back to keyword FTS5 matching when offline or without `GEMINI_API_KEY`.
