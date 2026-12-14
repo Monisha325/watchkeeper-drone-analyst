@@ -23,3 +23,9 @@
 - **Alternatives Considered:** Processing frames strictly in arrival order; caching only by `(frame_hash, prompt_version)`.
 - **Why:** Arrival-order dwell timers break on out-of-order frames (one of our explicit evaluation hard negatives), and un-cropped cache keys would defeat the real video "second look" step by returning the exact same cached low-confidence output.
 - **What Failed / Trade-offs:** Slightly more state bookkeeping in the fusion/cache layer, easily covered by unit tests.
+
+## D005 — Continuous-Presence Gap Reset & Exact JSON Frame Matching (Phase 1)
+- **Decision:** (1) Reset dwell timers in `RuleEngine` when activity is `entering` or the gap since the previous sighting exceeds `600s`. (2) Query alert-to-frame links in SQLite via `json_each(frame_ids_json)` instead of `LIKE '%id%'`.
+- **Alternatives Considered:** Unbounded dwell accumulation across visits; substring `LIKE` matching on JSON arrays.
+- **Why:** Caught two real bugs during Phase 1 testing: (a) a returning vehicle seen 3.5 hours later (`11:00` then `14:30`) falsely accumulated `12,600s` dwell and triggered `R5_stationary_vehicle_gate_or_garage` alongside `R3_repeat_unknown_vehicle_same_day`; (b) `LIKE '%f1%'` would collide with `f10` or `f100`.
+- **What Failed / Trade-offs:** Initial `test_r3_repeat_unknown_vehicle_same_day` failed (`2 == 1` alerts) before adding the gap reset; fixed and verified with 14/14 passing tests.

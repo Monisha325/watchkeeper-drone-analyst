@@ -8,4 +8,10 @@ This file records what AI tools generated, the prompts/context used, and every h
 - **What AI Generated:**
   - Verified current official model IDs (`gemini-3.5-flash-lite`, `qwen/qwen3.8-27b`), free-tier rate limits, and Render Free Tier Docker spin-down/ephemeral-disk behavior via web search.
   - Drafted the Phase 0 Feature Spec, Mermaid architecture diagram + sanity-check adjustments (crop-aware cache keys, timestamp-ordered dwell calculation, isolated Try-it sessions), Requirements-to-Eval mapping, Risk Register, and tracking documents.
-- **What Human Changed / Approved:** *(Pending Phase 0 review)*
+- **What Human Changed / Approved:** Approved Phase 0 plan to proceed to Phase 1.
+
+## Phase 1 — Core Pipeline, Rules, SQLite FTS5, Skeleton API & Tests
+- **Component:** `watchkeeper/{schemas,text_parser,telemetry,rules,db,pipeline,api}.py`, `config/{property,rules}.yaml`, `scripts/build_seed.py`, `static/index.html`, `Dockerfile`, `render.yaml`, `tests/test_*.py`.
+- **Prompt / Context:** Implement Phase 1 end-to-end deterministic text+telemetry pipeline with all 7 YAML-configurable rules, known-entity suppression/downgrade, repeat dedup, SQLite FTS5 index, isolated Try-it API, seed DB, and `pytest` suite.
+- **What AI Generated:** Full typed schemas, deterministic text parser, 2D zone mapper & time-sync fusion, rule engine, SQLite+FTS5 schema/query layer, FastAPI server + skeleton HTML UI, Dockerfile, and 14 unit/integration tests.
+- **What Human Changed / Approved:** *(Pending Phase 1 review)*

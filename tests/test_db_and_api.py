@@ -1,0 +1,82 @@
+"""Tests for SQLite FTS5 indexing, natural queries, and FastAPI endpoints."""
+
+from datetime import datetime, timezone
+
+from fastapi.testclient import TestClient
+
+from watchkeeper.api import app
+from watchkeeper.pipeline import WatchkeeperPipeline
+from watchkeeper.schemas import FrameInput, TelemetryPoint
+
+
+def test_sqlite_fts5_show_all_truck_events() -> None:
+    p = WatchkeeperPipeline(db_path=":memory:")
+    try:
+        t1 = datetime(2026, 12, 14, 12, 0, tzinfo=timezone.utc)
+        t2 = datetime(2026, 12, 14, 12, 30, tzinfo=timezone.utc)
+        p.process_frame(
+            FrameInput(
+                frame_id="f_t1",
+                timestamp=t1,
+                text="Blue Ford F150 spotted at garage",
+                telemetry=TelemetryPoint(timestamp=t1, x=25, y=70),
+            )
+        )
+        p.process_frame(
+            FrameInput(
+                frame_id="f_p1",
+                timestamp=t2,
+                text="Person spotted at courtyard",
+                telemetry=TelemetryPoint(timestamp=t2, x=60, y=65),
+            )
+        )
+
+        truck_events = p.db.query_events(q="show all truck events")
+        assert len(truck_events) == 1
+        assert truck_events[0]["frame_id"] == "f_t1"
+        assert truck_events[0]["log_line"] == "Blue Ford F150 spotted at garage, 12:00."
+    finally:
+        p.close()
+
+
+def test_api_health_seed_and_isolated_try_sessions() -> None:
+    client = TestClient(app)
+    r_health = client.get("/health")
+    assert r_health.status_code == 200
+    assert r_health.json()["status"] == "ok"
+    assert r_health.json()["seed_loaded"] is True
+
+    r_truck = client.get("/api/events", params={"q": "show all truck events"})
+    assert r_truck.status_code == 200
+    assert len(r_truck.json()) >= 1
+
+    # Two isolated Try-it sessions should not leak alerts into each other
+    r_a = client.post(
+        "/api/try/frame",
+        headers={"X-Session-Id": "sess_a"},
+        json={
+            "text": "Person loitering at main gate",
+            "zone": "main_gate",
+            "timestamp": "2026-12-14T00:01:00Z",
+            "duration_seconds": 95,
+        },
+    )
+    assert r_a.status_code == 200
+    assert len(r_a.json()["alerts_raised"]) == 1
+    assert r_a.json()["alerts_raised"][0]["summary"] == "Person loitering at main gate, 00:01."
+
+    r_b = client.post(
+        "/api/try/frame",
+        headers={"X-Session-Id": "sess_b"},
+        json={
+            "text": "Silver Honda Accord spotted at driveway",
+            "zone": "driveway",
+            "timestamp": "2026-12-14T12:00:00Z",
+        },
+    )
+    assert r_b.status_code == 200
+    assert len(r_b.json()["all_session_alerts"]) == 0
+
+    r_reset = client.post("/api/try/reset", headers={"X-Session-Id": "sess_a"})
+    assert r_reset.status_code == 200
+    assert r_reset.json()["status"] == "reset"

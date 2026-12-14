@@ -1,0 +1,222 @@
+"""FastAPI server for Watchkeeper (serves API + static dashboard)."""
+
+from __future__ import annotations
+
+import os
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Optional
+
+from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from watchkeeper import __version__
+from watchkeeper.db import WatchkeeperDB
+from watchkeeper.pipeline import WatchkeeperPipeline
+from watchkeeper.schemas import FrameInput, TelemetryPoint
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+DEFAULT_SEED_DB = BASE_DIR / "data" / "seed.db"
+STATIC_DIR = BASE_DIR / "static"
+
+app = FastAPI(title="Watchkeeper — Drone Security Analyst Agent", version=__version__)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Isolated in-memory pipelines for Try-it visitor sessions (resets cleanly on restart/reset)
+_TRY_SESSIONS: dict[str, WatchkeeperPipeline] = {}
+
+
+def _get_seed_db() -> WatchkeeperDB:
+    db_path = Path(os.environ.get("WATCHKEEPER_DB_PATH", str(DEFAULT_SEED_DB)))
+    if not db_path.exists():
+        from scripts.build_seed import build_seed_database
+
+        build_seed_database(db_path)
+    return WatchkeeperDB(db_path)
+
+
+def _get_try_session(session_id: str) -> WatchkeeperPipeline:
+    if session_id not in _TRY_SESSIONS:
+        _TRY_SESSIONS[session_id] = WatchkeeperPipeline(db_path=":memory:")
+    return _TRY_SESSIONS[session_id]
+
+
+class TryFrameRequest(BaseModel):
+    text: str
+    timestamp: Optional[datetime] = None
+    zone: Optional[str] = None
+    duration_seconds: Optional[float] = None
+    battery_pct: float = 85.0
+    altitude_m: float = 25.0
+    geofence_ok: bool = True
+    video_link_ok: bool = True
+
+
+ZONE_CENTROIDS = {
+    "main_gate": (50.0, 10.0),
+    "driveway": (50.0, 35.0),
+    "garage": (25.0, 70.0),
+    "courtyard": (60.0, 65.0),
+    "restricted_zone": (80.0, 85.0),
+    "perimeter": (5.0, 50.0),
+}
+
+
+@app.get("/health")
+def health() -> dict[str, Any]:
+    db = _get_seed_db()
+    try:
+        frames_count = len(db.get_frames())
+        alerts_count = len(db.get_alerts())
+    finally:
+        db.close()
+    return {
+        "status": "ok",
+        "version": __version__,
+        "seed_loaded": frames_count > 0,
+        "frames": frames_count,
+        "alerts": alerts_count,
+    }
+
+
+@app.get("/api/summary")
+def get_summary() -> dict[str, Any]:
+    db = _get_seed_db()
+    try:
+        frames = db.get_frames()
+        alerts = db.get_alerts(include_suppressed=False)
+        suppressed = [a for a in db.get_alerts(include_suppressed=True) if a["status"] == "SUPPRESSED"]
+        state = db.get_site_state()
+        high_or_crit = sum(1 for a in alerts if a["severity"] in {"HIGH", "CRITICAL"})
+        summary = (
+            f"Analyzed {len(frames)} patrol frames across Oakridge Estate: "
+            f"{len(alerts)} active alert(s) ({high_or_crit} high/critical) and {len(suppressed)} known-entity suppression(s)."
+        )
+        return {
+            "summary": summary,
+            "site_state": state.model_dump(mode="json"),
+            "active_alerts": len(alerts),
+            "suppressed_alerts": len(suppressed),
+        }
+    finally:
+        db.close()
+
+
+@app.get("/api/frames")
+def list_frames() -> list[dict[str, Any]]:
+    db = _get_seed_db()
+    try:
+        return db.get_frames()
+    finally:
+        db.close()
+
+
+@app.get("/api/alerts")
+def list_alerts(
+    include_suppressed: bool = Query(default=False),
+    severity: Optional[str] = Query(default=None),
+) -> list[dict[str, Any]]:
+    db = _get_seed_db()
+    try:
+        return db.get_alerts(include_suppressed=include_suppressed, severity=severity)
+    finally:
+        db.close()
+
+
+@app.get("/api/events")
+def search_events(
+    q: Optional[str] = Query(default=None),
+    object_type: Optional[str] = Query(default=None),
+    zone: Optional[str] = Query(default=None),
+    severity: Optional[str] = Query(default=None),
+    start_time: Optional[datetime] = Query(default=None),
+    end_time: Optional[datetime] = Query(default=None),
+) -> list[dict[str, Any]]:
+    db = _get_seed_db()
+    try:
+        return db.query_events(
+            q=q,
+            object_type=object_type,
+            zone=zone,
+            severity=severity,
+            start_time=start_time,
+            end_time=end_time,
+        )
+    finally:
+        db.close()
+
+
+@app.post("/api/try/frame")
+def try_frame(
+    payload: TryFrameRequest,
+    x_session_id: Optional[str] = Header(default=None),
+) -> dict[str, Any]:
+    sid = x_session_id or "default"
+    pipeline = _get_try_session(sid)
+    ts = payload.timestamp or datetime.now(timezone.utc)
+    frame_num = len(pipeline.db.get_frames()) + 1
+    frame_id = f"try_{frame_num:03d}_{uuid.uuid4().hex[:4]}"
+
+    telemetry: Optional[TelemetryPoint] = None
+    if payload.zone and payload.zone in ZONE_CENTROIDS:
+        cx, cy = ZONE_CENTROIDS[payload.zone]
+        telemetry = TelemetryPoint(
+            timestamp=ts,
+            x=cx,
+            y=cy,
+            altitude_m=payload.altitude_m,
+            battery_pct=payload.battery_pct,
+            geofence_ok=payload.geofence_ok,
+            video_link_ok=payload.video_link_ok,
+            source="simulated",
+        )
+
+    fused, alerts = pipeline.process_frame(
+        FrameInput(
+            frame_id=frame_id,
+            timestamp=ts,
+            text=payload.text,
+            telemetry=telemetry,
+            duration_seconds=payload.duration_seconds,
+        ),
+        parser_used="keyword_fallback",
+    )
+    return {
+        "session_id": sid,
+        "parser_used": fused.observation.parser_used,
+        "fused_frame": fused.model_dump(mode="json"),
+        "alerts_raised": [a.model_dump(mode="json") for a in alerts],
+        "all_session_alerts": pipeline.db.get_alerts(include_suppressed=True),
+        "site_state": pipeline.db.get_site_state().model_dump(mode="json"),
+    }
+
+
+@app.post("/api/try/reset")
+def try_reset(x_session_id: Optional[str] = Header(default=None)) -> dict[str, str]:
+    sid = x_session_id or "default"
+    old = _TRY_SESSIONS.pop(sid, None)
+    if old is not None:
+        old.close()
+    return {"status": "reset", "session_id": sid}
+
+
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+@app.get("/")
+def index() -> FileResponse:
+    index_file = STATIC_DIR / "index.html"
+    if not index_file.exists():
+        raise HTTPException(status_code=404, detail="Dashboard not built yet.")
+    return FileResponse(str(index_file))

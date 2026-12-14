@@ -1,0 +1,58 @@
+property:
+  name: "Oakridge Estate (Simulated)"
+  coordinate_system: "normalized_100x100"
+  bounds:
+    min_x: 0.0
+    max_x: 100.0
+    min_y: 0.0
+    max_y: 100.0
+
+zones:
+  main_gate:
+    label: "Main Gate"
+    x_min: 35.0
+    x_max: 65.0
+    y_min: 0.0
+    y_max: 20.0
+    inside_property: false
+    restricted: false
+  driveway:
+    label: "Driveway"
+    x_min: 35.0
+    x_max: 65.0
+    y_min: 20.0
+    y_max: 55.0
+    inside_property: true
+    restricted: false
+  garage:
+    label: "Garage"
+    x_min: 10.0
+    x_max: 40.0
+    y_min: 55.0
+    y_max: 85.0
+    inside_property: true
+    restricted: false
+  courtyard:
+    label: "Courtyard"
+    x_min: 40.0
+    x_max: 80.0
+    y_min: 50.0
+    y_max: 82.0
+    inside_property: true
+    restricted: false
+  restricted_zone:
+    label: "Restricted Tool Shed / Vault"
+    x_min: 70.0
+    x_max: 92.0
+    y_min: 78.0
+    y_max: 95.0
+    inside_property: true
+    restricted: true
+  perimeter:
+    label: "Perimeter Fence"
+    x_min: 0.0
+    x_max: 100.0
+    y_min: 0.0
+    y_max: 100.0
+    inside_property: false
+    restricted: false

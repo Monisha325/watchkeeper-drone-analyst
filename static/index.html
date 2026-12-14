@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Watchkeeper — Drone Security Analyst Agent (Phase 1 Skeleton)</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; }
+    header { padding: 16px 24px; background: #1e293b; border-bottom: 1px solid #334155; display: flex; justify-content: space-between; align-items: center; }
+    .badge { background: #0ea5e9; color: #0f172a; padding: 3px 10px; border-radius: 999px; font-weight: 600; font-size: 12px; }
+    main { max-width: 1120px; margin: 20px auto; padding: 0 16px; display: grid; gap: 16px; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 16px; }
+    h2 { margin-top: 0; font-size: 16px; color: #93c5fd; }
+    .sev-CRITICAL { color: #f87171; font-weight: 700; }
+    .sev-HIGH { color: #fb923c; font-weight: 700; }
+    .sev-MEDIUM { color: #facc15; font-weight: 700; }
+    .sev-LOW { color: #38bdf8; font-weight: 700; }
+    .suppressed { opacity: 0.65; }
+    .row { padding: 8px 0; border-bottom: 1px solid #334155; font-size: 14px; }
+    .row:last-child { border-bottom: none; }
+    input, select, button { padding: 8px 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #e2e8f0; }
+    button { background: #2563eb; border-color: #2563eb; cursor: pointer; font-weight: 600; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div><strong>Watchkeeper</strong> — Drone Security Analyst Agent</div>
+    <span class="badge" id="status-badge">Loading...</span>
+  </header>
+  <main>
+    <div class="card">
+      <h2>Summary</h2>
+      <p id="summary-text">Loading summary...</p>
+    </div>
+
+    <div class="card">
+      <h2>Search Events (FTS5)</h2>
+      <div class="controls">
+        <input id="search-q" placeholder="e.g. show all truck events" style="flex:1; min-width:220px;" />
+        <button onclick="runSearch()">Search</button>
+        <button onclick="document.getElementById('search-q').value=''; runSearch();" style="background:#334155;border-color:#475569;">All</button>
+      </div>
+      <div id="events-list"></div>
+    </div>
+
+    <div class="card">
+      <h2>Alerts &amp; Suppressions</h2>
+      <div id="alerts-list"></div>
+    </div>
+
+    <div class="card">
+      <h2>Try It (Isolated Session)</h2>
+      <div class="controls">
+        <input id="try-text" placeholder="e.g. Person loitering at main gate" style="flex:1; min-width:220px;" />
+        <select id="try-zone">
+          <option value="main_gate">Main Gate</option>
+          <option value="garage">Garage</option>
+          <option value="driveway">Driveway</option>
+          <option value="restricted_zone">Restricted Zone</option>
+          <option value="perimeter">Perimeter</option>
+        </select>
+        <input id="try-time" value="2026-12-14T00:01:00Z" style="width:190px;" />
+        <input id="try-dur" type="number" placeholder="Duration (s)" value="90" style="width:110px;" />
+        <button onclick="submitTry()">Run Frame</button>
+        <button onclick="resetTry()" style="background:#334155;border-color:#475569;">Reset</button>
+      </div>
+      <pre id="try-out" style="background:#0f172a;padding:10px;border-radius:6px;overflow:auto;font-size:12px;">Submit a frame to test the pipeline.</pre>
+    </div>
+  </main>
+  <script>
+    const sessionId = "web_" + Math.random().toString(36).slice(2, 10);
+    async function loadInitial() {
+      const [h, s, a] = await Promise.all([
+        fetch("/health").then(r => r.json()),
+        fetch("/api/summary").then(r => r.json()),
+        fetch("/api/alerts?include_suppressed=true").then(r => r.json()),
+      ]);
+      document.getElementById("status-badge").textContent = h.status === "ok" ? `Online (${h.frames} frames)` : "Error";
+      document.getElementById("summary-text").textContent = s.summary;
+      document.getElementById("alerts-list").innerHTML = a.map(al => `
+        <div class="row ${al.status === 'SUPPRESSED' ? 'suppressed' : ''}">
+          <span class="sev-${al.severity}">[${al.severity}]</span>
+          <strong>${al.summary}</strong> (${al.rule_id})
+          <div>${al.suppressed_reason ? al.suppressed_reason : al.recommended_action}</div>
+          <small>Frames: ${al.frame_ids.join(", ")} | Dedup: ${al.dedup_count}</small>
+        </div>
+      `).join("") || "<p>No alerts.</p>";
+      await runSearch();
+    }
+    async function runSearch() {
+      const q = document.getElementById("search-q").value.trim();
+      const url = q ? `/api/events?q=${encodeURIComponent(q)}` : "/api/events";
+      const rows = await fetch(url).then(r => r.json());
+      document.getElementById("events-list").innerHTML = rows.map(f => `
+        <div class="row"><strong>${f.frame_id}</strong> — ${f.log_line} <small>(${f.telemetry_status})</small></div>
+      `).join("") || "<p>No matching events.</p>";
+    }
+    async function submitTry() {
+      const body = {
+        text: document.getElementById("try-text").value,
+        zone: document.getElementById("try-zone").value,
+        timestamp: document.getElementById("try-time").value,
+        duration_seconds: Number(document.getElementById("try-dur").value || 0),
+      };
+      const res = await fetch("/api/try/frame", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Session-Id": sessionId },
+        body: JSON.stringify(body),
+      }).then(r => r.json());
+      document.getElementById("try-out").textContent = JSON.stringify(res, null, 2);
+    }
+    async function resetTry() {
+      const res = await fetch("/api/try/reset", { method: "POST", headers: { "X-Session-Id": sessionId } }).then(r => r.json());
+      document.getElementById("try-out").textContent = JSON.stringify(res, null, 2);
+    }
+    loadInitial();
+  </script>
+</body>
+</html>

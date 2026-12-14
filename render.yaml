@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: watchkeeper-agent
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
