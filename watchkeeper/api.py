@@ -94,6 +94,13 @@ def health() -> dict[str, Any]:
     }
 
 
+def _format_alert_hhmm(ts_str: str) -> str:
+    try:
+        return datetime.fromisoformat(ts_str.replace("Z", "+00:00")).strftime("%H:%M")
+    except ValueError:
+        return ts_str[11:16] if len(ts_str) >= 16 else ts_str
+
+
 def _build_plain_summary(alerts: list[dict[str, Any]], suppressed: list[dict[str, Any]], frames: list[dict[str, Any]]) -> tuple[str, str]:
     n = len(alerts)
     if n == 0:
@@ -106,18 +113,19 @@ def _build_plain_summary(alerts: list[dict[str, Any]], suppressed: list[dict[str
     if not frames:
         return headline, "No patrol activity has been recorded yet."
 
-    clause_map = {
-        "R1_night_gate_loitering": "someone lingered at the main gate after midnight",
-        "R2_night_unknown_vehicle_inside": "an unfamiliar vehicle entered the property at night",
-        "R3_repeat_unknown_vehicle_same_day": "an unfamiliar vehicle returned later in the day",
-        "R4_person_perimeter_or_restricted": "someone was spotted in a restricted area",
-        "R5_stationary_vehicle_gate_or_garage": "a vehicle stayed parked near the gate or garage",
-        "R6_smoke_or_fire": "possible smoke or fire was spotted",
-        "R7_drone_safety_telemetry": "the drone flagged a safety telemetry issue",
-    }
     phrases: list[str] = []
     for a in alerts:
-        phrase = clause_map.get(a["rule_id"], a["title"].lower())
+        hhmm = _format_alert_hhmm(str(a.get("timestamp", "")))
+        clause_map = {
+            "R1_night_gate_loitering": f"someone lingered at the main gate at {hhmm}",
+            "R2_night_unknown_vehicle_inside": f"an unfamiliar vehicle entered the property at {hhmm}",
+            "R3_repeat_unknown_vehicle_same_day": f"an unfamiliar vehicle returned at {hhmm}",
+            "R4_person_perimeter_or_restricted": f"someone was spotted in a restricted area at {hhmm}",
+            "R5_stationary_vehicle_gate_or_garage": f"a vehicle stayed parked near the gate or garage at {hhmm}",
+            "R6_smoke_or_fire": f"possible smoke or fire was spotted at {hhmm}",
+            "R7_drone_safety_telemetry": f"the drone flagged a safety telemetry issue at {hhmm}",
+        }
+        phrase = clause_map.get(a["rule_id"], f"{a['title'].lower()} at {hhmm}")
         if phrase not in phrases:
             phrases.append(phrase)
 

@@ -141,6 +141,7 @@ def test_r1_continuous_presence_over_60s_alerts() -> None:
         assert len(a2) == 1
         assert a2[0].rule_id == "R1_night_gate_loitering"
         assert a2[0].summary == "Person loitering at main gate, 00:01."
+        assert a2[0].frame_ids == ["f_c0", "f_c1", "f_c2"]
     finally:
         p.close()
 
@@ -336,6 +337,7 @@ def test_r5_stationary_vehicle_fires_above_300s_and_not_below_300s() -> None:
         _, a_pos = p.process_frame(FrameInput(frame_id="f_r5_320", timestamp=t0 + timedelta(seconds=320), text="Green car parked at garage"))
         assert len(a_pos) == 1 and a_pos[0].rule_id == "R5_stationary_vehicle_gate_or_garage"
         assert a_pos[0].severity == Severity.LOW
+        assert a_pos[0].frame_ids == ["f_r5_0", "f_r5_120", "f_r5_240", "f_r5_320"]
     finally:
         p.close()
 

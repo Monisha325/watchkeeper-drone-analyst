@@ -39,6 +39,7 @@ class RuleEngine:
 
         # Stateful trackers keyed by subject signature
         self._dwell_start: dict[tuple[str, str], datetime] = {}
+        self._dwell_frames: dict[tuple[str, str], list[str]] = {}
         self._last_seen_in_zone: dict[tuple[str, str], datetime] = {}
         self._vehicle_visits_by_day: dict[tuple[str, str], list[datetime]] = {}
         self._recent_alerts: dict[tuple[str, str, str], Alert] = {}
@@ -139,17 +140,20 @@ class RuleEngine:
         entity_id: Optional[str] = None,
         history_note: str = "",
         suppressed_reason: Optional[str] = None,
+        evidence_frame_ids: Optional[list[str]] = None,
     ) -> tuple[Alert, bool]:
         """Return (alert, is_new). Merges repeats within dedup window."""
         status = AlertStatus.SUPPRESSED if suppressed_reason else AlertStatus.OPEN
         dedup_key = (rule_id, frame.zone, subject_key)
         existing = self._recent_alerts.get(dedup_key)
+        ev_ids = list(dict.fromkeys(evidence_frame_ids or [frame.frame_id]))
 
         if existing is not None and existing.status == status:
             gap = abs((frame.timestamp - existing.timestamp).total_seconds())
             if gap <= self.dedup_window_s:
-                if frame.frame_id not in existing.frame_ids:
-                    existing.frame_ids.append(frame.frame_id)
+                for fid in ev_ids:
+                    if fid not in existing.frame_ids:
+                        existing.frame_ids.append(fid)
                 existing.dedup_count += 1
                 return existing, False
 
@@ -162,7 +166,7 @@ class RuleEngine:
             status=status,
             zone=frame.zone,
             timestamp=frame.timestamp,
-            frame_ids=[frame.frame_id],
+            frame_ids=ev_ids,
             telemetry_snapshot=frame.telemetry.model_dump(mode="json") if frame.telemetry else None,
             entity_id=entity_id,
             history_note=history_note,
@@ -247,6 +251,7 @@ class RuleEngine:
         for key in list(self._dwell_start.keys()):
             if key[1] == frame.zone and key not in present_keys:
                 self._dwell_start.pop(key, None)
+                self._dwell_frames.pop(key, None)
                 self._last_seen_in_zone.pop(key, None)
 
         max_dwell_gap_s = float(self.config.get("deduplication", {}).get("max_dwell_gap_seconds", 600))
@@ -270,10 +275,16 @@ class RuleEngine:
             prev_seen = self._last_seen_in_zone.get(dwell_key)
             if (
                 dwell_key not in self._dwell_start
-                or frame.timestamp < self._dwell_start[dwell_key]
                 or (prev_seen is not None and (frame.timestamp - prev_seen).total_seconds() > gap_limit)
             ):
                 self._dwell_start[dwell_key] = frame.timestamp
+                self._dwell_frames[dwell_key] = [frame.frame_id]
+            else:
+                if frame.timestamp < self._dwell_start[dwell_key]:
+                    self._dwell_start[dwell_key] = frame.timestamp
+                tracked = self._dwell_frames.setdefault(dwell_key, [])
+                if frame.frame_id not in tracked:
+                    tracked.append(frame.frame_id)
             if prev_seen is None or frame.timestamp > prev_seen:
                 self._last_seen_in_zone[dwell_key] = frame.timestamp
             elapsed_s = max(0.0, (frame.timestamp - self._dwell_start[dwell_key]).total_seconds())
@@ -324,6 +335,7 @@ class RuleEngine:
                         recommended_action=r1.get("recommended_action", ""),
                         history_note=history_note or note or default_note,
                         suppressed_reason=sup,
+                        evidence_frame_ids=list(self._dwell_frames.get(dwell_key, [frame.frame_id])),
                     )
                     results.append(alert)
 
@@ -427,6 +439,7 @@ class RuleEngine:
                             recommended_action=r5.get("recommended_action", ""),
                             history_note=history_note or note or f"Stationary for {effective_duration:.0f}s (> {min_stat:.0f}s).",
                             suppressed_reason=sup,
+                            evidence_frame_ids=list(self._dwell_frames.get(dwell_key, [frame.frame_id])),
                         )
                         results.append(alert)
 

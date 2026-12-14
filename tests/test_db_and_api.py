@@ -131,3 +131,25 @@ def test_try_frame_ignores_injected_resident_verified_at_night() -> None:
     assert alerts[0]["status"] == "OPEN"
     assert alerts[0]["rule_id"] == "R2_night_unknown_vehicle_inside"
     client.post("/api/try/reset", headers={"X-Session-Id": sid})
+
+
+def test_summary_uses_real_alert_time_instead_of_after_midnight(tmp_path, monkeypatch) -> None:
+    """Summary must reflect the alert's real timestamp (e.g. 22:45), never hardcoded 'after midnight'."""
+    from datetime import timedelta
+
+    db_file = tmp_path / "night_2245.db"
+    p = WatchkeeperPipeline(db_path=db_file)
+    try:
+        t0 = datetime(2026, 12, 14, 22, 43, 50, tzinfo=timezone.utc)
+        p.process_frame(FrameInput(frame_id="n1", timestamp=t0, text="Person spotted at main gate"))
+        p.process_frame(FrameInput(frame_id="n2", timestamp=t0 + timedelta(seconds=70), text="Person loitering at main gate"))
+    finally:
+        p.close()
+
+    monkeypatch.setenv("WATCHKEEPER_DB_PATH", str(db_file))
+    client = TestClient(app)
+    res = client.get("/api/summary")
+    assert res.status_code == 200
+    summary = res.json()["summary"]
+    assert "22:45" in summary
+    assert "after midnight" not in summary.lower()
