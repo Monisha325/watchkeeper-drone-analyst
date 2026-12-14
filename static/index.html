@@ -565,7 +565,11 @@
     <section id="tab-ask" class="panel hidden">
       <div class="panel-header">
         <h2 class="panel-title">Ask About This Patrol</h2>
+        <span class="pill-muted">Keyword &amp; FTS5 index search (no LLM)</span>
       </div>
+      <p style="margin-top:0;font-size:13px;color:var(--text-muted);">
+        Searches indexed patrol records using SQLite full-text keyword matching. No language model is called here.
+      </p>
       <div class="controls-row">
         <input type="text" id="ask-input" placeholder="Ask a plain-English question (e.g. What objects were in the video?)" style="flex:1;min-width:220px;" onkeydown="if(event.key==='Enter') submitAsk()" />
         <button class="btn btn-primary" onclick="submitAsk()">Ask</button>

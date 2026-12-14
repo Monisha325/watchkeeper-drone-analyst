@@ -80,13 +80,13 @@ class RuleEngine:
         self, obj: DetectedObject
     ) -> tuple[Optional[dict[str, Any]], bool, Optional[str]]:
         """
-        Identify resident vehicles strictly by plate or verified transponder (without plate conflict).
+        Identify resident vehicles strictly by registered plate in config/rules.yaml.
+        Untrusted attributes (e.g. resident_verified) from text/VLM/API are ignored.
         Returns (confirmed_resident, is_probable_resident, note).
         """
         if not self._is_vehicle(obj):
             return None, False, None
         obs_plate = str(obj.attributes.get("plate", "")).upper()
-        verified = bool(obj.attributes.get("resident_verified", False))
         probable = False
         partial_note: Optional[str] = None
 
@@ -100,8 +100,6 @@ class RuleEngine:
             if type_ok and color_ok and mm_ok:
                 res_plate = str(res.get("plate", "")).upper()
                 if res_plate and obs_plate == res_plate:
-                    return res, False, None
-                if verified and (not obs_plate or obs_plate == res_plate):
                     return res, False, None
                 if obs_plate:
                     # Explicit plate mismatch: confirmed non-resident lookalike -> keep full severity
@@ -183,8 +181,7 @@ class RuleEngine:
     ) -> tuple[Severity, Optional[str], Optional[str]]:
         resident, is_probable, partial_note = self._match_resident_vehicle(obj)
         if resident and rule_id in resident.get("suppress_rules", []):
-            id_desc = f"plate {resident.get('plate')}" if obj.attributes.get("plate") else "resident_verified"
-            return severity, f"Suppressed: matched known resident '{resident['label']}' ({id_desc})", None
+            return severity, f"Suppressed: matched known resident '{resident['label']}' (plate {resident.get('plate')})", None
 
         if is_probable:
             rule_cfg = self.rules.get(rule_id, {})
@@ -253,12 +250,20 @@ class RuleEngine:
                 self._last_seen_in_zone.pop(key, None)
 
         max_dwell_gap_s = float(self.config.get("deduplication", {}).get("max_dwell_gap_seconds", 600))
-        r1_max_gap_s = float(self.rules.get("R1_night_gate_loitering", {}).get("max_gap_seconds", max_dwell_gap_s))
+        r1_max_gap_s = float(self.rules.get("R1_night_gate_loitering", {}).get("max_gap_seconds", 90))
+        r5_cfg = self.rules.get("R5_stationary_vehicle_gate_or_garage", {})
+        r5_max_gap_s = float(r5_cfg.get("max_gap_seconds", 180))
+        r5_zones = set(r5_cfg.get("zones", ["main_gate", "garage"]))
 
         for obj in frame.observation.objects:
             subj = self._subject_key(obj)
             dwell_key = (subj, frame.zone)
-            gap_limit = r1_max_gap_s if (obj.object_type.lower() == "person" and frame.zone == "main_gate") else max_dwell_gap_s
+            if obj.object_type.lower() == "person" and frame.zone == "main_gate":
+                gap_limit = r1_max_gap_s
+            elif self._is_vehicle(obj) and frame.zone in r5_zones:
+                gap_limit = r5_max_gap_s
+            else:
+                gap_limit = max_dwell_gap_s
 
             # Track dwell / stationary time by event timestamp; reset only on gap > gap_limit
             # (Do NOT reset on noisy activity changes like "entering" while still in the same zone.)
@@ -303,6 +308,11 @@ class RuleEngine:
                 min_linger = float(r1.get("min_linger_seconds", 60))
                 if effective_duration > min_linger:
                     sev, sup, note = self._apply_known_overrides("R1_night_gate_loitering", Severity(r1.get("severity", "HIGH")), frame, obj)
+                    default_note = (
+                        f"Identity is not confirmed across sightings; dwell duration {effective_duration:.0f}s > {min_linger:.0f}s."
+                        if entity_id_override is None
+                        else f"Dwell duration {effective_duration:.0f}s > {min_linger:.0f}s."
+                    )
                     alert, _ = self._emit_or_dedup(
                         rule_id="R1_night_gate_loitering",
                         title="Night Gate Loitering",
@@ -312,7 +322,7 @@ class RuleEngine:
                         subject_key=subj,
                         entity_id=entity_id_override,
                         recommended_action=r1.get("recommended_action", ""),
-                        history_note=history_note or note or f"Dwell duration {effective_duration:.0f}s > {min_linger:.0f}s.",
+                        history_note=history_note or note or default_note,
                         suppressed_reason=sup,
                     )
                     results.append(alert)

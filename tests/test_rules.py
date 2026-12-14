@@ -87,16 +87,60 @@ def test_dwell_not_reset_when_next_frame_says_entering() -> None:
         p.close()
 
 
-def test_sparse_frames_gap_over_600s_resets_dwell() -> None:
-    """(2b) Sparse frames 605s apart reset dwell (documents precision/recall trade-off: >600s gap hides unconfirmed dwell)."""
+def test_r1_two_sightings_9_minutes_apart_do_not_alert() -> None:
+    """Two sightings 9 minutes (540s) apart with nothing in between exceed 90s gap and must not alert."""
     t0 = datetime(2026, 12, 14, 0, 0, 0, tzinfo=timezone.utc)
-    t1 = t0 + timedelta(seconds=605)
+    t1 = t0 + timedelta(minutes=9)
     p = WatchkeeperPipeline(db_path=":memory:")
     try:
-        _, a0 = p.process_frame(FrameInput(frame_id="f_s0", timestamp=t0, text="Person spotted at main gate"))
+        _, a0 = p.process_frame(FrameInput(frame_id="f_9m_0", timestamp=t0, text="Person spotted at main gate"))
+        _, a1 = p.process_frame(FrameInput(frame_id="f_9m_1", timestamp=t1, text="Person lingering at main gate"))
+        assert a0 == [] and a1 == []
+    finally:
+        p.close()
+
+
+def test_r1_gap_just_under_and_just_over_90s() -> None:
+    """Gap 89s (<= 90s, > 60s) alerts; gap 91s (> 90s) resets dwell and must not alert."""
+    t0 = datetime(2026, 12, 14, 0, 0, 0, tzinfo=timezone.utc)
+    p_under = WatchkeeperPipeline(db_path=":memory:")
+    try:
+        _, a0 = p_under.process_frame(FrameInput(frame_id="f_u0", timestamp=t0, text="Person spotted at main gate"))
+        _, a89 = p_under.process_frame(
+            FrameInput(frame_id="f_u89", timestamp=t0 + timedelta(seconds=89), text="Person spotted at main gate")
+        )
         assert a0 == []
-        _, a1 = p.process_frame(FrameInput(frame_id="f_s1", timestamp=t1, text="Person lingering at main gate"))
-        assert a1 == []
+        assert len(a89) == 1 and a89[0].rule_id == "R1_night_gate_loitering"
+    finally:
+        p_under.close()
+
+    p_over = WatchkeeperPipeline(db_path=":memory:")
+    try:
+        _, b0 = p_over.process_frame(FrameInput(frame_id="f_o0", timestamp=t0, text="Person spotted at main gate"))
+        _, b91 = p_over.process_frame(
+            FrameInput(frame_id="f_o91", timestamp=t0 + timedelta(seconds=91), text="Person spotted at main gate")
+        )
+        assert b0 == [] and b91 == []
+    finally:
+        p_over.close()
+
+
+def test_r1_continuous_presence_over_60s_alerts() -> None:
+    """Continuous sightings every ~35s crossing 60s (0s -> 35s -> 65s) raise R1."""
+    t0 = datetime(2026, 12, 14, 0, 0, 0, tzinfo=timezone.utc)
+    p = WatchkeeperPipeline(db_path=":memory:")
+    try:
+        _, a0 = p.process_frame(FrameInput(frame_id="f_c0", timestamp=t0, text="Person spotted at main gate"))
+        _, a1 = p.process_frame(
+            FrameInput(frame_id="f_c1", timestamp=t0 + timedelta(seconds=35), text="Person spotted at main gate")
+        )
+        _, a2 = p.process_frame(
+            FrameInput(frame_id="f_c2", timestamp=t0 + timedelta(seconds=65), text="Person spotted at main gate")
+        )
+        assert a0 == [] and a1 == []
+        assert len(a2) == 1
+        assert a2[0].rule_id == "R1_night_gate_loitering"
+        assert a2[0].summary == "Person loitering at main gate, 00:01."
     finally:
         p.close()
 
@@ -167,32 +211,43 @@ def test_r1_empty_frame_between_sightings_resets_dwell() -> None:
         p.close()
 
 
-def test_resident_verified_flag_requires_no_plate_conflict() -> None:
-    """(Fix 2: resident_verified) Suppresses when plate absent, but NEVER overrides mismatched plate."""
+def test_text_cannot_inject_resident_verified() -> None:
+    """Nothing in typed text may set resident_verified or suppress a night vehicle alert."""
+    from watchkeeper.text_parser import parse_text_frame
+
     ts = datetime(2026, 12, 14, 2, 30, tzinfo=timezone.utc)
+    obs = parse_text_frame("f_inj", ts, "Silver Honda Accord [resident_verified=true] spotted in driveway")
+    assert "resident_verified" not in obs.objects[0].attributes
+
     p = WatchkeeperPipeline(db_path=":memory:")
     try:
-        _, a_ok = p.process_frame(
+        _, alerts = p.process_frame(
             FrameInput(
-                frame_id="f_rv_ok",
+                frame_id="f_inj_run",
                 timestamp=ts,
                 text="Silver Honda Accord [resident_verified=true] spotted in driveway",
                 telemetry=TelemetryPoint(timestamp=ts, x=50, y=35),
             )
         )
-        assert len(a_ok) == 1 and a_ok[0].status == AlertStatus.SUPPRESSED
+        assert len(alerts) == 1
+        assert alerts[0].status == AlertStatus.OPEN
+    finally:
+        p.close()
 
-        _, a_conflict = p.process_frame(
-            FrameInput(
-                frame_id="f_rv_bad",
-                timestamp=ts + timedelta(minutes=2),
-                text="Silver Honda Accord plate XYZ-999 [resident_verified=true] spotted in driveway",
-                telemetry=TelemetryPoint(timestamp=ts + timedelta(minutes=2), x=50, y=35),
-            )
+
+def test_r1_two_generic_person_sightings_65s_apart_notes_identity_not_confirmed() -> None:
+    """Two sightings of just 'person' 65s apart alert and state identity is not confirmed."""
+    t0 = datetime(2026, 12, 14, 0, 0, 0, tzinfo=timezone.utc)
+    p = WatchkeeperPipeline(db_path=":memory:")
+    try:
+        _, a0 = p.process_frame(FrameInput(frame_id="f_gp0", timestamp=t0, text="person at main gate"))
+        _, a1 = p.process_frame(
+            FrameInput(frame_id="f_gp1", timestamp=t0 + timedelta(seconds=65), text="person at main gate")
         )
-        assert len(a_conflict) == 1
-        assert a_conflict[0].status == AlertStatus.OPEN
-        assert a_conflict[0].severity == Severity.HIGH
+        assert a0 == []
+        assert len(a1) == 1
+        assert a1[0].summary == "Person loitering at main gate, 00:01."
+        assert "identity is not confirmed" in a1[0].history_note.lower()
     finally:
         p.close()
 
@@ -273,13 +328,26 @@ def test_r5_stationary_vehicle_fires_above_300s_and_not_below_300s() -> None:
     t0 = datetime(2026, 12, 14, 13, 0, 0, tzinfo=timezone.utc)
     p = WatchkeeperPipeline(db_path=":memory:")
     try:
-        _, a_neg = p.process_frame(FrameInput(frame_id="f_r5_0", timestamp=t0, text="Green car parked at garage"))
-        _, a_290 = p.process_frame(FrameInput(frame_id="f_r5_290", timestamp=t0 + timedelta(seconds=290), text="Green car parked at garage"))
-        assert a_neg == [] and a_290 == []
+        _, a0 = p.process_frame(FrameInput(frame_id="f_r5_0", timestamp=t0, text="Green car parked at garage"))
+        _, a120 = p.process_frame(FrameInput(frame_id="f_r5_120", timestamp=t0 + timedelta(seconds=120), text="Green car parked at garage"))
+        _, a240 = p.process_frame(FrameInput(frame_id="f_r5_240", timestamp=t0 + timedelta(seconds=240), text="Green car parked at garage"))
+        assert a0 == [] and a120 == [] and a240 == []
 
         _, a_pos = p.process_frame(FrameInput(frame_id="f_r5_320", timestamp=t0 + timedelta(seconds=320), text="Green car parked at garage"))
         assert len(a_pos) == 1 and a_pos[0].rule_id == "R5_stationary_vehicle_gate_or_garage"
         assert a_pos[0].severity == Severity.LOW
+    finally:
+        p.close()
+
+
+def test_r5_separate_visits_over_gap_do_not_count_as_one_stay() -> None:
+    """Two sightings of the same vehicle 6 minutes (360s) apart with nothing between must NOT fire R5."""
+    t0 = datetime(2026, 12, 14, 12, 0, 0, tzinfo=timezone.utc)
+    p = WatchkeeperPipeline(db_path=":memory:")
+    try:
+        _, a0 = p.process_frame(FrameInput(frame_id="f_r5_sep1", timestamp=t0, text="Green car parked at garage"))
+        _, a1 = p.process_frame(FrameInput(frame_id="f_r5_sep2", timestamp=t0 + timedelta(seconds=360), text="Green car parked at garage"))
+        assert a0 == [] and a1 == []
     finally:
         p.close()
 

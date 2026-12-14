@@ -109,7 +109,7 @@ def _build_plain_summary(alerts: list[dict[str, Any]], suppressed: list[dict[str
     clause_map = {
         "R1_night_gate_loitering": "someone lingered at the main gate after midnight",
         "R2_night_unknown_vehicle_inside": "an unfamiliar vehicle entered the property at night",
-        "R3_repeat_unknown_vehicle_same_day": "an unfamiliar truck returned later in the day",
+        "R3_repeat_unknown_vehicle_same_day": "an unfamiliar vehicle returned later in the day",
         "R4_person_perimeter_or_restricted": "someone was spotted in a restricted area",
         "R5_stationary_vehicle_gate_or_garage": "a vehicle stayed parked near the gate or garage",
         "R6_smoke_or_fire": "possible smoke or fire was spotted",

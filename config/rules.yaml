@@ -14,7 +14,7 @@ rules:
     enabled: true
     zone: "main_gate"
     min_linger_seconds: 60
-    max_gap_seconds: 600
+    max_gap_seconds: 90
     severity: "HIGH"
     requires_verification_below_confidence: 0.70
     recommended_action: "Issue a simulated drone repositioning check at the main gate and verify the visitor."
@@ -48,6 +48,7 @@ rules:
       - "main_gate"
       - "garage"
     min_stationary_seconds: 300
+    max_gap_seconds: 180
     severity: "LOW"
     requires_verification_below_confidence: 0.65
     recommended_action: "Check if the vehicle is parked or waiting for gate access."

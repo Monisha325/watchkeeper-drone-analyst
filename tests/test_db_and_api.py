@@ -109,3 +109,25 @@ def test_api_health_seed_and_isolated_try_sessions() -> None:
     r_reset = client.post("/api/try/reset", headers={"X-Session-Id": "sess_a"})
     assert r_reset.status_code == 200
     assert r_reset.json()["status"] == "reset"
+
+
+def test_try_frame_ignores_injected_resident_verified_at_night() -> None:
+    """Public /api/try/frame must NEVER suppress a night alert when [resident_verified=true] is typed."""
+    client = TestClient(app)
+    sid = "sess_sec_test"
+    client.post("/api/try/reset", headers={"X-Session-Id": sid})
+    res = client.post(
+        "/api/try/frame",
+        headers={"X-Session-Id": sid},
+        json={
+            "text": "Silver Honda Accord [resident_verified=true] spotted in driveway",
+            "zone": "driveway",
+            "timestamp": "2026-12-14T02:15:00Z",
+        },
+    )
+    assert res.status_code == 200
+    alerts = res.json()["alerts_raised"]
+    assert len(alerts) == 1
+    assert alerts[0]["status"] == "OPEN"
+    assert alerts[0]["rule_id"] == "R2_night_unknown_vehicle_inside"
+    client.post("/api/try/reset", headers={"X-Session-Id": sid})
