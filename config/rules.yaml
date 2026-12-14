@@ -7,28 +7,31 @@ telemetry_sync:
 
 deduplication:
   window_seconds: 300
+  max_dwell_gap_seconds: 600
 
 rules:
   R1_night_gate_loitering:
     enabled: true
     zone: "main_gate"
     min_linger_seconds: 60
+    max_gap_seconds: 600
     severity: "HIGH"
     requires_verification_below_confidence: 0.70
-    recommended_action: "Dispatch drone spotlight/audio warning and verify visitor identity."
+    recommended_action: "Issue a simulated drone repositioning check at the main gate and verify the visitor."
 
   R2_night_unknown_vehicle_inside:
     enabled: true
     severity: "HIGH"
+    probable_resident_severity: "MEDIUM"
     requires_verification_below_confidence: 0.75
-    recommended_action: "Verify vehicle registration against resident list and monitor driveway."
+    recommended_action: "Check the vehicle plate against your resident list and run a simulated drone check on the driveway."
 
   R3_repeat_unknown_vehicle_same_day:
     enabled: true
     min_entries_per_day: 2
     severity: "MEDIUM"
     requires_verification_below_confidence: 0.70
-    recommended_action: "Review earlier entry frames and check if vehicle belongs to a contractor."
+    recommended_action: "Review earlier sightings today and confirm whether the vehicle belongs to an expected contractor."
 
   R4_person_perimeter_or_restricted:
     enabled: true
@@ -37,7 +40,7 @@ rules:
       - "restricted_zone"
     severity: "HIGH"
     requires_verification_below_confidence: 0.70
-    recommended_action: "Reposition drone for close visual confirmation and alert property owner."
+    recommended_action: "Issue a simulated drone close-up check and verify whether anyone should be in this area."
 
   R5_stationary_vehicle_gate_or_garage:
     enabled: true
@@ -47,13 +50,13 @@ rules:
     min_stationary_seconds: 300
     severity: "LOW"
     requires_verification_below_confidence: 0.65
-    recommended_action: "Check if vehicle is parked or waiting for gate access."
+    recommended_action: "Check if the vehicle is parked or waiting for gate access."
 
   R6_smoke_or_fire:
     enabled: true
     severity: "CRITICAL"
     bypass_verification: true
-    recommended_action: "Immediate emergency alert: dispatch fire response and inspect thermal/visual feed."
+    recommended_action: "Call emergency services immediately and inspect the property camera feed."
 
   R7_drone_safety_telemetry:
     enabled: true
@@ -62,7 +65,7 @@ rules:
     severity_battery: "HIGH"
     severity_critical: "CRITICAL"
     bypass_verification: true
-    recommended_action: "Initiate Return-to-Home (RTH) and inspect drone health link."
+    recommended_action: "Trigger a simulated Return-to-Home (RTH) and inspect the drone battery and link."
 
 known_entities:
   resident_vehicles:

@@ -120,11 +120,15 @@ def fuse_frame(
     zone = "unknown"
     if telemetry is not None:
         zone = property_map.map_coords_to_zone(telemetry.x, telemetry.y)
-    elif observation.objects:
+    else:
         for obj in observation.objects:
             if obj.zone_cue:
                 zone = obj.zone_cue
                 break
+        if zone == "unknown" and observation.raw_text:
+            from watchkeeper.text_parser import _extract_zone_cue
+
+            zone = _extract_zone_cue(observation.raw_text) or "unknown"
 
     log_line = format_log_line(observation, zone)
     return FusedFrame(

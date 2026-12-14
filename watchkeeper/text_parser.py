@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
-from typing import Optional
+from typing import Any, Optional
 
 from watchkeeper.schemas import DetectedObject, Observation, SourceType
 
@@ -46,6 +46,7 @@ ACTIVITY_MAP: list[tuple[str, str]] = [
 
 CONFIDENCE_RE = re.compile(r"\[conf(?:idence)?\s*[:=]\s*(0?\.\d+|1\.0|1)\]", re.IGNORECASE)
 PLATE_RE = re.compile(r"(?:\[plate\s*[:=]\s*|\bplate\s+)([A-Z0-9]{2,4}-?[A-Z0-9]{2,5})\]?", re.IGNORECASE)
+RESIDENT_VERIFIED_RE = re.compile(r"\[resident_verified\s*[:=]\s*(true|yes|1)\]|\bresident_verified\b", re.IGNORECASE)
 
 
 def _normalize_object_type(token: str) -> str:
@@ -120,6 +121,7 @@ def parse_text_frame(
     activity = _extract_activity(cleaned)
     confidence = _extract_confidence(cleaned)
     plate = _extract_plate(cleaned)
+    resident_verified = bool(RESIDENT_VERIFIED_RE.search(cleaned))
 
     objects: list[DetectedObject] = []
 
@@ -163,11 +165,13 @@ def parse_text_frame(
         vehicle_token = "truck" if "f150" in make_model.lower() or "silverado" in make_model.lower() else "car"
 
     if vehicle_token is not None:
-        attrs: dict[str, str] = {}
+        attrs: dict[str, Any] = {}
         if any(k in lower for k in ("delivery", "courier", "parcel", "package")):
             attrs["role"] = "delivery"
         if plate:
             attrs["plate"] = plate
+        if resident_verified:
+            attrs["resident_verified"] = True
         objects.append(
             DetectedObject(
                 object_type=vehicle_token,

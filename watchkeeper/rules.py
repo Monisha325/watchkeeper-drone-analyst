@@ -76,12 +76,18 @@ class RuleEngine:
             parts.append(obj.object_type)
         return " ".join(parts)
 
-    def _match_resident_vehicle(self, obj: DetectedObject) -> tuple[Optional[dict[str, Any]], Optional[str]]:
-        """Match resident vehicle strictly by plate/verified ID, never silently by color+model alone."""
+    def _match_resident_vehicle(
+        self, obj: DetectedObject
+    ) -> tuple[Optional[dict[str, Any]], bool, Optional[str]]:
+        """
+        Identify resident vehicles strictly by plate or verified transponder (without plate conflict).
+        Returns (confirmed_resident, is_probable_resident, note).
+        """
         if not self._is_vehicle(obj):
-            return None, None
+            return None, False, None
         obs_plate = str(obj.attributes.get("plate", "")).upper()
         verified = bool(obj.attributes.get("resident_verified", False))
+        probable = False
         partial_note: Optional[str] = None
 
         for res in self.known.get("resident_vehicles", []):
@@ -93,17 +99,22 @@ class RuleEngine:
             mm_ok = not res.get("make_model") or (obj.make_model or "").lower() == res["make_model"].lower()
             if type_ok and color_ok and mm_ok:
                 res_plate = str(res.get("plate", "")).upper()
-                if (res_plate and obs_plate == res_plate) or verified:
-                    return res, None
+                if res_plate and obs_plate == res_plate:
+                    return res, False, None
+                if verified and (not obs_plate or obs_plate == res_plate):
+                    return res, False, None
                 if obs_plate:
-                    partial_note = (
-                        f"Looks like {res['label']} (color/model match) but plate {obs_plate} != {res_plate}; NOT suppressed."
+                    # Explicit plate mismatch: confirmed non-resident lookalike -> keep full severity
+                    return None, False, (
+                        f"Lookalike of {res['label']} (plate {obs_plate} != {res_plate}); NOT suppressed."
                     )
-                else:
-                    partial_note = (
-                        f"Looks like {res['label']} (color/model match) but plate is missing/unverified; NOT suppressed."
-                    )
-        return None, partial_note
+                # Same color+model but plate missing/unverified -> probable resident (downgrade, never suppress)
+                probable = True
+                partial_note = (
+                    f"Probable resident ({res['label']} color/model match, plate missing/unverified); "
+                    "lowered to MEDIUM — confirm plate."
+                )
+        return None, probable, partial_note
 
     def _match_delivery_window(self, frame: FusedFrame, obj: DetectedObject) -> Optional[dict[str, Any]]:
         raw = (frame.observation.raw_text or "").lower()
@@ -170,9 +181,16 @@ class RuleEngine:
         frame: FusedFrame,
         obj: DetectedObject,
     ) -> tuple[Severity, Optional[str], Optional[str]]:
-        resident, partial_note = self._match_resident_vehicle(obj)
+        resident, is_probable, partial_note = self._match_resident_vehicle(obj)
         if resident and rule_id in resident.get("suppress_rules", []):
-            return severity, f"Suppressed: matched known resident '{resident['label']}' (plate {resident.get('plate')})", None
+            id_desc = f"plate {resident.get('plate')}" if obj.attributes.get("plate") else "resident_verified"
+            return severity, f"Suppressed: matched known resident '{resident['label']}' ({id_desc})", None
+
+        if is_probable:
+            rule_cfg = self.rules.get(rule_id, {})
+            prob_sev = rule_cfg.get("probable_resident_severity")
+            if prob_sev:
+                return Severity(prob_sev), None, partial_note
 
         delivery = self._match_delivery_window(frame, obj)
         if delivery:
@@ -227,17 +245,28 @@ class RuleEngine:
                 )
                 results.append(alert)
 
+        # Confirmed absence in this zone clears prior dwell timers for subjects no longer present
+        present_keys = {(self._subject_key(o), frame.zone) for o in frame.observation.objects}
+        for key in list(self._dwell_start.keys()):
+            if key[1] == frame.zone and key not in present_keys:
+                self._dwell_start.pop(key, None)
+                self._last_seen_in_zone.pop(key, None)
+
+        max_dwell_gap_s = float(self.config.get("deduplication", {}).get("max_dwell_gap_seconds", 600))
+        r1_max_gap_s = float(self.rules.get("R1_night_gate_loitering", {}).get("max_gap_seconds", max_dwell_gap_s))
+
         for obj in frame.observation.objects:
             subj = self._subject_key(obj)
             dwell_key = (subj, frame.zone)
+            gap_limit = r1_max_gap_s if (obj.object_type.lower() == "person" and frame.zone == "main_gate") else max_dwell_gap_s
 
-            # Track dwell / stationary time by event timestamp; reset only on gap > 600s
+            # Track dwell / stationary time by event timestamp; reset only on gap > gap_limit
             # (Do NOT reset on noisy activity changes like "entering" while still in the same zone.)
             prev_seen = self._last_seen_in_zone.get(dwell_key)
             if (
                 dwell_key not in self._dwell_start
                 or frame.timestamp < self._dwell_start[dwell_key]
-                or (prev_seen is not None and (frame.timestamp - prev_seen).total_seconds() > 600)
+                or (prev_seen is not None and (frame.timestamp - prev_seen).total_seconds() > gap_limit)
             ):
                 self._dwell_start[dwell_key] = frame.timestamp
             if prev_seen is None or frame.timestamp > prev_seen:

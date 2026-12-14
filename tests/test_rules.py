@@ -136,7 +136,7 @@ def test_resident_suppression_requires_plate_and_blocks_same_color_model_imposto
         assert a_diff_plate[0].severity == Severity.HIGH
         assert "NOT suppressed" in a_diff_plate[0].history_note
 
-        # 3) Same color & model with NO plate visible at night -> OPEN HIGH alert (not silently suppressed)
+        # 3) Same color & model with NO plate visible at night -> probable resident (MEDIUM, NOT suppressed)
         _, a_no_plate = p.process_frame(
             FrameInput(
                 frame_id="f_noplate",
@@ -145,7 +145,66 @@ def test_resident_suppression_requires_plate_and_blocks_same_color_model_imposto
                 telemetry=TelemetryPoint(timestamp=ts + timedelta(minutes=15), x=25, y=70),
             )
         )
-        assert any(a.rule_id == "R2_night_unknown_vehicle_inside" and a.status == AlertStatus.OPEN for a in a_no_plate)
+        r2_no_plate = [a for a in a_no_plate if a.rule_id == "R2_night_unknown_vehicle_inside"]
+        assert len(r2_no_plate) == 1
+        assert r2_no_plate[0].status == AlertStatus.OPEN
+        assert r2_no_plate[0].severity == Severity.MEDIUM
+        assert "Probable resident" in r2_no_plate[0].history_note
+    finally:
+        p.close()
+
+
+def test_r1_empty_frame_between_sightings_resets_dwell() -> None:
+    """(Fix 1: R1 gap/absence) Confirmed empty gate between two short visits resets dwell."""
+    t0 = datetime(2026, 12, 14, 0, 0, 0, tzinfo=timezone.utc)
+    p = WatchkeeperPipeline(db_path=":memory:")
+    try:
+        _, a0 = p.process_frame(FrameInput(frame_id="f_g0", timestamp=t0, text="Person spotted at main gate"))
+        _, a1 = p.process_frame(FrameInput(frame_id="f_g1", timestamp=t0 + timedelta(seconds=30), text="Empty main gate"))
+        _, a2 = p.process_frame(FrameInput(frame_id="f_g2", timestamp=t0 + timedelta(seconds=65), text="Person spotted at main gate"))
+        assert a0 == [] and a1 == [] and a2 == []
+    finally:
+        p.close()
+
+
+def test_resident_verified_flag_requires_no_plate_conflict() -> None:
+    """(Fix 2: resident_verified) Suppresses when plate absent, but NEVER overrides mismatched plate."""
+    ts = datetime(2026, 12, 14, 2, 30, tzinfo=timezone.utc)
+    p = WatchkeeperPipeline(db_path=":memory:")
+    try:
+        _, a_ok = p.process_frame(
+            FrameInput(
+                frame_id="f_rv_ok",
+                timestamp=ts,
+                text="Silver Honda Accord [resident_verified=true] spotted in driveway",
+                telemetry=TelemetryPoint(timestamp=ts, x=50, y=35),
+            )
+        )
+        assert len(a_ok) == 1 and a_ok[0].status == AlertStatus.SUPPRESSED
+
+        _, a_conflict = p.process_frame(
+            FrameInput(
+                frame_id="f_rv_bad",
+                timestamp=ts + timedelta(minutes=2),
+                text="Silver Honda Accord plate XYZ-999 [resident_verified=true] spotted in driveway",
+                telemetry=TelemetryPoint(timestamp=ts + timedelta(minutes=2), x=50, y=35),
+            )
+        )
+        assert len(a_conflict) == 1
+        assert a_conflict[0].status == AlertStatus.OPEN
+        assert a_conflict[0].severity == Severity.HIGH
+    finally:
+        p.close()
+
+
+def test_different_people_at_gate_do_not_combine_dwell() -> None:
+    """(Fix 4: different-people test) Two distinct people at main gate must not merge dwell into R1."""
+    t0 = datetime(2026, 12, 14, 0, 0, 0, tzinfo=timezone.utc)
+    p = WatchkeeperPipeline(db_path=":memory:")
+    try:
+        _, a0 = p.process_frame(FrameInput(frame_id="f_p1", timestamp=t0, text="Person in red jacket at main gate"))
+        _, a1 = p.process_frame(FrameInput(frame_id="f_p2", timestamp=t0 + timedelta(seconds=65), text="Person in blue coat at main gate"))
+        assert a0 == [] and a1 == []
     finally:
         p.close()
 
