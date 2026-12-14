@@ -3,7 +3,8 @@ FROM python:3.11-slim
 WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
@@ -13,7 +14,7 @@ COPY watchkeeper/ ./watchkeeper/
 COPY scripts/ ./scripts/
 COPY static/ ./static/
 
-RUN python scripts/build_seed.py
+RUN python -m scripts.build_seed
 
 EXPOSE 8000
 
