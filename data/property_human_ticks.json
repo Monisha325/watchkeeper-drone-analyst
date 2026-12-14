@@ -1,0 +1,81 @@
+{
+  "pf_001": {
+    "frame_id": "pf_001",
+    "really_there": [
+      "Car",
+      "Person"
+    ],
+    "verdict": "right",
+    "missed_count": 0,
+    "invented_count": 0
+  },
+  "pf_002": {
+    "frame_id": "pf_002",
+    "really_there": [
+      "Car",
+      "Person"
+    ],
+    "verdict": "right",
+    "missed_count": 0,
+    "invented_count": 0
+  },
+  "pf_003": {
+    "frame_id": "pf_003",
+    "really_there": [
+      "Car",
+      "Person"
+    ],
+    "verdict": "right",
+    "missed_count": 0,
+    "invented_count": 0
+  },
+  "pf_004": {
+    "frame_id": "pf_004",
+    "really_there": [
+      "Car",
+      "Person"
+    ],
+    "verdict": "right",
+    "missed_count": 0,
+    "invented_count": 0
+  },
+  "pf_005": {
+    "frame_id": "pf_005",
+    "really_there": [
+      "Car",
+      "Truck / Van"
+    ],
+    "verdict": "right",
+    "missed_count": 0,
+    "invented_count": 0
+  },
+  "pf_006": {
+    "frame_id": "pf_006",
+    "really_there": [
+      "Truck / Van"
+    ],
+    "verdict": "right",
+    "missed_count": 0,
+    "invented_count": 0
+  },
+  "pf_008": {
+    "frame_id": "pf_008",
+    "really_there": [
+      "Car",
+      "Truck / Van"
+    ],
+    "verdict": "right",
+    "missed_count": 0,
+    "invented_count": 0
+  },
+  "pf_007": {
+    "frame_id": "pf_007",
+    "really_there": [
+      "Car",
+      "Truck / Van"
+    ],
+    "verdict": "right",
+    "missed_count": 0,
+    "invented_count": 0
+  }
+}
