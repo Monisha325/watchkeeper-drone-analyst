@@ -18,17 +18,30 @@ def build_seed_database(db_path: Path = SEED_DB_PATH) -> Path:
 
     pipeline = WatchkeeperPipeline(db_path=db_path)
     try:
+        prev_night = datetime(2026, 12, 13, 23, 57, 30, tzinfo=timezone.utc)
         base_day = datetime(2026, 12, 14, 0, 0, tzinfo=timezone.utc)
         sample_frames = [
-            # Multi-frame dwell: 00:00:00 -> 00:01:05 (65s > 60s threshold) triggers R1 at 00:01
+            # Multi-frame dwell starting before midnight (23:57:30 -> 00:01:05 = 215s >= 180s) -> MEDIUM at 00:01
             FrameInput(
                 frame_id="f001a",
-                timestamp=base_day.replace(hour=0, minute=0, second=0),
+                timestamp=prev_night,
                 text="Person spotted at main gate",
-                telemetry=TelemetryPoint(timestamp=base_day.replace(hour=0, minute=0, second=0), x=50, y=10, altitude_m=24, battery_pct=89),
+                telemetry=TelemetryPoint(timestamp=prev_night, x=50, y=10, altitude_m=24, battery_pct=90),
             ),
             FrameInput(
                 frame_id="f001b",
+                timestamp=datetime(2026, 12, 13, 23, 58, 50, tzinfo=timezone.utc),
+                text="Person lingering at main gate",
+                telemetry=TelemetryPoint(timestamp=datetime(2026, 12, 13, 23, 58, 50, tzinfo=timezone.utc), x=50, y=10, altitude_m=24, battery_pct=89),
+            ),
+            FrameInput(
+                frame_id="f001c",
+                timestamp=base_day.replace(hour=0, minute=0, second=10),
+                text="Person lingering at main gate",
+                telemetry=TelemetryPoint(timestamp=base_day.replace(hour=0, minute=0, second=10), x=50, y=10, altitude_m=24, battery_pct=89),
+            ),
+            FrameInput(
+                frame_id="f001d",
                 timestamp=base_day.replace(hour=0, minute=1, second=5),
                 text="Person loitering at main gate",
                 telemetry=TelemetryPoint(timestamp=base_day.replace(hour=0, minute=1, second=5), x=50, y=10, altitude_m=24, battery_pct=88),

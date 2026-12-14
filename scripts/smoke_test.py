@@ -43,14 +43,15 @@ def run_smoke_test(base_url: str, timeout_s: float = 90.0) -> None:
     assert len(events) >= 1, "Expected at least 1 truck event"
     print(f"[PASS] /api/events?q=show all truck events -> {len(events)} frame(s)")
 
-    # 4. Check Try-it isolated session (two multi-frame sightings -> midnight alert) + reset
+    # 4. Check Try-it isolated session (multi-frame dwell starting 23:57:30 -> 00:01:05) + reset
     sid = "smoke_test_session"
-    r_try1 = client.post(
-        f"{base}/api/try/frame",
-        headers={"X-Session-Id": sid},
-        json={"text": "Person spotted at main gate", "zone": "main_gate", "timestamp": "2026-12-14T00:00:00Z"},
-    )
-    assert r_try1.status_code == 200 and len(r_try1.json()["alerts_raised"]) == 0
+    for ts in ("2026-12-13T23:57:30Z", "2026-12-13T23:58:50Z", "2026-12-14T00:00:10Z"):
+        r_step = client.post(
+            f"{base}/api/try/frame",
+            headers={"X-Session-Id": sid},
+            json={"text": "Person spotted at main gate", "zone": "main_gate", "timestamp": ts},
+        )
+        assert r_step.status_code == 200 and len(r_step.json()["alerts_raised"]) == 0
     r_try2 = client.post(
         f"{base}/api/try/frame",
         headers={"X-Session-Id": sid},

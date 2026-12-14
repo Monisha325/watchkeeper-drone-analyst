@@ -27,43 +27,111 @@ def test_r1_single_sighting_does_not_fire() -> None:
         p.close()
 
 
-def test_r1_just_below_and_at_threshold_does_not_fire() -> None:
-    """59s and exactly 60s (rule is strictly > 60s) must NOT raise R1."""
-    t0 = datetime(2026, 12, 14, 0, 0, 0, tzinfo=timezone.utc)
+def test_r1_just_below_and_at_3min_threshold_behavior() -> None:
+    """179s (< 3 min) must NOT alert; 180s (3 min) fires MEDIUM; 600s (10 min) upgrades SAME alert to HIGH."""
+    t0 = datetime(2026, 12, 13, 23, 58, 0, tzinfo=timezone.utc)
     p = WatchkeeperPipeline(db_path=":memory:")
     try:
-        _, a0 = p.process_frame(
-            FrameInput(frame_id="f0", timestamp=t0, text="Person spotted at main gate", telemetry=TelemetryPoint(timestamp=t0, x=50, y=10))
+        # Sightings every 60s (< 90s gap): 0s, 60s, 120s, 179s -> no alert yet
+        for idx, sec in enumerate((0, 60, 120, 179)):
+            _, res = p.process_frame(
+                FrameInput(
+                    frame_id=f"f_u{idx}",
+                    timestamp=t0 + timedelta(seconds=sec),
+                    text="Person spotted at main gate",
+                    telemetry=TelemetryPoint(timestamp=t0 + timedelta(seconds=sec), x=50, y=10),
+                )
+            )
+            assert res == []
+
+        # 180s (00:01:00) -> MEDIUM alert
+        _, a_med = p.process_frame(
+            FrameInput(
+                frame_id="f_med",
+                timestamp=t0 + timedelta(seconds=180),
+                text="Person lingering at main gate",
+                telemetry=TelemetryPoint(timestamp=t0 + timedelta(seconds=180), x=50, y=10),
+            )
         )
-        _, a59 = p.process_frame(
-            FrameInput(frame_id="f59", timestamp=t0 + timedelta(seconds=59), text="Person lingering at main gate", telemetry=TelemetryPoint(timestamp=t0 + timedelta(seconds=59), x=50, y=10))
+        assert len(a_med) == 1
+        assert a_med[0].rule_id == "R1_night_gate_loitering"
+        assert a_med[0].severity == Severity.MEDIUM
+        assert a_med[0].summary == "Person loitering at main gate, 00:01."
+        alert_id = a_med[0].alert_id
+
+        # Continue every 70s up to 590s -> stays MEDIUM on the SAME alert
+        for idx, sec in enumerate((250, 320, 390, 460, 530, 590)):
+            _, a_stay = p.process_frame(
+                FrameInput(
+                    frame_id=f"f_s{idx}",
+                    timestamp=t0 + timedelta(seconds=sec),
+                    text="Person lingering at main gate",
+                    telemetry=TelemetryPoint(timestamp=t0 + timedelta(seconds=sec), x=50, y=10),
+                )
+            )
+            assert len(a_stay) == 1
+            assert a_stay[0].alert_id == alert_id
+            assert a_stay[0].severity == Severity.MEDIUM
+
+        # 600s (10 min) -> upgrades the SAME alert to HIGH, no second alert
+        _, a_high = p.process_frame(
+            FrameInput(
+                frame_id="f_high",
+                timestamp=t0 + timedelta(seconds=600),
+                text="Person loitering at main gate",
+                telemetry=TelemetryPoint(timestamp=t0 + timedelta(seconds=600), x=50, y=10),
+            )
         )
-        _, a60 = p.process_frame(
-            FrameInput(frame_id="f60", timestamp=t0 + timedelta(seconds=60), text="Person lingering at main gate", telemetry=TelemetryPoint(timestamp=t0 + timedelta(seconds=60), x=50, y=10))
-        )
-        assert a0 == [] and a59 == [] and a60 == []
+        assert len(a_high) == 1
+        assert a_high[0].alert_id == alert_id
+        assert a_high[0].severity == Severity.HIGH
+        assert len(p.db.get_alerts()) == 1
+        assert "f_u0" in a_high[0].frame_ids and "f_high" in a_high[0].frame_ids
     finally:
         p.close()
 
 
-def test_r1_just_above_threshold_fires_midnight_alert() -> None:
-    """Two natural frames 61s apart (00:00:00 -> 00:01:01) fire 'Person loitering at main gate, 00:01.'"""
-    t0 = datetime(2026, 12, 14, 0, 0, 0, tzinfo=timezone.utc)
-    t1 = datetime(2026, 12, 14, 0, 1, 1, tzinfo=timezone.utc)
+def test_owner_decisions_resident_2300_noon_stranger_and_night_walk_past() -> None:
+    """Owner rules: resident at 23:00 (plate), stranger at noon, and night walk-past -> no active alerts."""
     p = WatchkeeperPipeline(db_path=":memory:")
     try:
-        _, a0 = p.process_frame(
-            FrameInput(frame_id="f_m0", timestamp=t0, text="Person spotted at main gate", telemetry=TelemetryPoint(timestamp=t0, x=50, y=10))
+        # 1. Resident arrives at 23:00 with plate visible -> no active alert
+        t_res = datetime(2026, 12, 14, 23, 0, 0, tzinfo=timezone.utc)
+        _, a_res = p.process_frame(
+            FrameInput(
+                frame_id="f_own_res",
+                timestamp=t_res,
+                text="Silver Honda Accord plate OAK-104 spotted in driveway",
+                telemetry=TelemetryPoint(timestamp=t_res, x=50, y=35),
+            )
         )
-        assert a0 == []
+        assert len(a_res) == 1 and a_res[0].status == AlertStatus.SUPPRESSED
 
-        _, a1 = p.process_frame(
-            FrameInput(frame_id="f_m1", timestamp=t1, text="Person loitering at main gate", telemetry=TelemetryPoint(timestamp=t1, x=50, y=10))
+        # 3. Stranger stays at main gate at noon for 15 min -> no alert
+        t_noon = datetime(2026, 12, 14, 12, 0, 0, tzinfo=timezone.utc)
+        for idx in range(16):
+            _, a_noon = p.process_frame(
+                FrameInput(
+                    frame_id=f"f_noon_{idx}",
+                    timestamp=t_noon + timedelta(minutes=idx),
+                    text="Person lingering at main gate",
+                    telemetry=TelemetryPoint(timestamp=t_noon + timedelta(minutes=idx), x=50, y=10),
+                )
+            )
+            assert a_noon == []
+
+        # 4. Person walks past the gate once at night without stopping -> no alert
+        t_walk = datetime(2026, 12, 14, 23, 30, 0, tzinfo=timezone.utc)
+        _, a_walk = p.process_frame(
+            FrameInput(
+                frame_id="f_walk",
+                timestamp=t_walk,
+                text="Person walking past main gate",
+                telemetry=TelemetryPoint(timestamp=t_walk, x=50, y=10),
+            )
         )
-        assert len(a1) == 1
-        assert a1[0].rule_id == "R1_night_gate_loitering"
-        assert a1[0].severity == Severity.HIGH
-        assert a1[0].summary == "Person loitering at main gate, 00:01."
+        assert a_walk == []
+        assert p.db.get_alerts() == []
     finally:
         p.close()
 
@@ -72,17 +140,22 @@ def test_r1_just_above_threshold_fires_midnight_alert() -> None:
 
 
 def test_dwell_not_reset_when_next_frame_says_entering() -> None:
-    """(2a) Person at gate at 00:00:00 then captioned 'entering' at 00:01:10 must NOT wipe dwell."""
-    t0 = datetime(2026, 12, 14, 0, 0, 0, tzinfo=timezone.utc)
-    t1 = datetime(2026, 12, 14, 0, 1, 10, tzinfo=timezone.utc)
+    """(2a) Person at gate across 23:57:50 -> 00:01:05 whose last frame says 'entering' must NOT wipe dwell."""
+    t0 = datetime(2026, 12, 13, 23, 57, 50, tzinfo=timezone.utc)
     p = WatchkeeperPipeline(db_path=":memory:")
     try:
-        _, a0 = p.process_frame(FrameInput(frame_id="f_e0", timestamp=t0, text="Person spotted at main gate"))
-        assert a0 == []
-        _, a1 = p.process_frame(FrameInput(frame_id="f_e1", timestamp=t1, text="Person entering main gate"))
-        assert len(a1) == 1
-        assert a1[0].rule_id == "R1_night_gate_loitering"
-        assert a1[0].summary == "Person loitering at main gate, 00:01."
+        for idx, sec in enumerate((0, 75, 145)):
+            _, res = p.process_frame(
+                FrameInput(frame_id=f"f_e{idx}", timestamp=t0 + timedelta(seconds=sec), text="Person spotted at main gate")
+            )
+            assert res == []
+        _, a_fin = p.process_frame(
+            FrameInput(frame_id="f_efin", timestamp=t0 + timedelta(seconds=195), text="Person entering main gate")
+        )
+        assert len(a_fin) == 1
+        assert a_fin[0].rule_id == "R1_night_gate_loitering"
+        assert a_fin[0].severity == Severity.MEDIUM
+        assert a_fin[0].summary == "Person loitering at main gate, 00:01."
     finally:
         p.close()
 
@@ -101,47 +174,44 @@ def test_r1_two_sightings_9_minutes_apart_do_not_alert() -> None:
 
 
 def test_r1_gap_just_under_and_just_over_90s() -> None:
-    """Gap 89s (<= 90s, > 60s) alerts; gap 91s (> 90s) resets dwell and must not alert."""
-    t0 = datetime(2026, 12, 14, 0, 0, 0, tzinfo=timezone.utc)
+    """Continuous steps <= 90s (89s + 89s + 20s = 198s >= 180s) alert; a 91s gap resets dwell."""
+    t0 = datetime(2026, 12, 13, 23, 57, 40, tzinfo=timezone.utc)
     p_under = WatchkeeperPipeline(db_path=":memory:")
     try:
         _, a0 = p_under.process_frame(FrameInput(frame_id="f_u0", timestamp=t0, text="Person spotted at main gate"))
-        _, a89 = p_under.process_frame(
-            FrameInput(frame_id="f_u89", timestamp=t0 + timedelta(seconds=89), text="Person spotted at main gate")
-        )
-        assert a0 == []
-        assert len(a89) == 1 and a89[0].rule_id == "R1_night_gate_loitering"
+        _, a1 = p_under.process_frame(FrameInput(frame_id="f_u89", timestamp=t0 + timedelta(seconds=89), text="Person spotted at main gate"))
+        _, a2 = p_under.process_frame(FrameInput(frame_id="f_u178", timestamp=t0 + timedelta(seconds=178), text="Person spotted at main gate"))
+        _, a3 = p_under.process_frame(FrameInput(frame_id="f_u198", timestamp=t0 + timedelta(seconds=198), text="Person spotted at main gate"))
+        assert a0 == [] and a1 == [] and a2 == []
+        assert len(a3) == 1 and a3[0].rule_id == "R1_night_gate_loitering"
     finally:
         p_under.close()
 
     p_over = WatchkeeperPipeline(db_path=":memory:")
     try:
         _, b0 = p_over.process_frame(FrameInput(frame_id="f_o0", timestamp=t0, text="Person spotted at main gate"))
-        _, b91 = p_over.process_frame(
-            FrameInput(frame_id="f_o91", timestamp=t0 + timedelta(seconds=91), text="Person spotted at main gate")
-        )
-        assert b0 == [] and b91 == []
+        _, b91 = p_over.process_frame(FrameInput(frame_id="f_o91", timestamp=t0 + timedelta(seconds=91), text="Person spotted at main gate"))
+        _, b181 = p_over.process_frame(FrameInput(frame_id="f_o181", timestamp=t0 + timedelta(seconds=181), text="Person spotted at main gate"))
+        assert b0 == [] and b91 == [] and b181 == []
     finally:
         p_over.close()
 
 
-def test_r1_continuous_presence_over_60s_alerts() -> None:
-    """Continuous sightings every ~35s crossing 60s (0s -> 35s -> 65s) raise R1."""
-    t0 = datetime(2026, 12, 14, 0, 0, 0, tzinfo=timezone.utc)
+def test_r1_continuous_presence_over_3min_alerts_with_all_frames() -> None:
+    """Continuous sightings every ~65s crossing 3 min (23:57:30 -> 00:01:05) raise MEDIUM with all frame IDs."""
+    t0 = datetime(2026, 12, 13, 23, 57, 30, tzinfo=timezone.utc)
     p = WatchkeeperPipeline(db_path=":memory:")
     try:
         _, a0 = p.process_frame(FrameInput(frame_id="f_c0", timestamp=t0, text="Person spotted at main gate"))
-        _, a1 = p.process_frame(
-            FrameInput(frame_id="f_c1", timestamp=t0 + timedelta(seconds=35), text="Person spotted at main gate")
-        )
-        _, a2 = p.process_frame(
-            FrameInput(frame_id="f_c2", timestamp=t0 + timedelta(seconds=65), text="Person spotted at main gate")
-        )
-        assert a0 == [] and a1 == []
-        assert len(a2) == 1
-        assert a2[0].rule_id == "R1_night_gate_loitering"
-        assert a2[0].summary == "Person loitering at main gate, 00:01."
-        assert a2[0].frame_ids == ["f_c0", "f_c1", "f_c2"]
+        _, a1 = p.process_frame(FrameInput(frame_id="f_c1", timestamp=t0 + timedelta(seconds=70), text="Person spotted at main gate"))
+        _, a2 = p.process_frame(FrameInput(frame_id="f_c2", timestamp=t0 + timedelta(seconds=140), text="Person spotted at main gate"))
+        _, a3 = p.process_frame(FrameInput(frame_id="f_c3", timestamp=t0 + timedelta(seconds=215), text="Person spotted at main gate"))
+        assert a0 == [] and a1 == [] and a2 == []
+        assert len(a3) == 1
+        assert a3[0].rule_id == "R1_night_gate_loitering"
+        assert a3[0].severity == Severity.MEDIUM
+        assert a3[0].summary == "Person loitering at main gate, 00:01."
+        assert a3[0].frame_ids == ["f_c0", "f_c1", "f_c2", "f_c3"]
     finally:
         p.close()
 
@@ -200,14 +270,15 @@ def test_resident_suppression_requires_plate_and_blocks_same_color_model_imposto
 
 
 def test_r1_empty_frame_between_sightings_resets_dwell() -> None:
-    """(Fix 1: R1 gap/absence) Confirmed empty gate between two short visits resets dwell."""
-    t0 = datetime(2026, 12, 14, 0, 0, 0, tzinfo=timezone.utc)
+    """(Fix 1: R1 gap/absence) Confirmed empty gate between short visits resets dwell."""
+    t0 = datetime(2026, 12, 13, 23, 58, 0, tzinfo=timezone.utc)
     p = WatchkeeperPipeline(db_path=":memory:")
     try:
         _, a0 = p.process_frame(FrameInput(frame_id="f_g0", timestamp=t0, text="Person spotted at main gate"))
-        _, a1 = p.process_frame(FrameInput(frame_id="f_g1", timestamp=t0 + timedelta(seconds=30), text="Empty main gate"))
-        _, a2 = p.process_frame(FrameInput(frame_id="f_g2", timestamp=t0 + timedelta(seconds=65), text="Person spotted at main gate"))
-        assert a0 == [] and a1 == [] and a2 == []
+        _, a1 = p.process_frame(FrameInput(frame_id="f_g1", timestamp=t0 + timedelta(seconds=70), text="Person spotted at main gate"))
+        _, a2 = p.process_frame(FrameInput(frame_id="f_g2", timestamp=t0 + timedelta(seconds=120), text="Empty main gate"))
+        _, a3 = p.process_frame(FrameInput(frame_id="f_g3", timestamp=t0 + timedelta(seconds=185), text="Person spotted at main gate"))
+        assert a0 == [] and a1 == [] and a2 == [] and a3 == []
     finally:
         p.close()
 
@@ -236,19 +307,20 @@ def test_text_cannot_inject_resident_verified() -> None:
         p.close()
 
 
-def test_r1_two_generic_person_sightings_65s_apart_notes_identity_not_confirmed() -> None:
-    """Two sightings of just 'person' 65s apart alert and state identity is not confirmed."""
-    t0 = datetime(2026, 12, 14, 0, 0, 0, tzinfo=timezone.utc)
+def test_r1_generic_person_sightings_over_3min_notes_identity_not_confirmed() -> None:
+    """Continuous sightings of just 'person' >= 3 min alert and state identity is not confirmed."""
+    t0 = datetime(2026, 12, 13, 23, 57, 45, tzinfo=timezone.utc)
     p = WatchkeeperPipeline(db_path=":memory:")
     try:
-        _, a0 = p.process_frame(FrameInput(frame_id="f_gp0", timestamp=t0, text="person at main gate"))
-        _, a1 = p.process_frame(
-            FrameInput(frame_id="f_gp1", timestamp=t0 + timedelta(seconds=65), text="person at main gate")
+        for idx, sec in enumerate((0, 70, 140)):
+            _, a = p.process_frame(FrameInput(frame_id=f"f_gp{idx}", timestamp=t0 + timedelta(seconds=sec), text="person at main gate"))
+            assert a == []
+        _, a_fin = p.process_frame(
+            FrameInput(frame_id="f_gp3", timestamp=t0 + timedelta(seconds=200), text="person at main gate")
         )
-        assert a0 == []
-        assert len(a1) == 1
-        assert a1[0].summary == "Person loitering at main gate, 00:01."
-        assert "identity is not confirmed" in a1[0].history_note.lower()
+        assert len(a_fin) == 1
+        assert a_fin[0].summary == "Person loitering at main gate, 00:01."
+        assert "identity is not confirmed" in a_fin[0].history_note.lower()
     finally:
         p.close()
 
@@ -258,9 +330,11 @@ def test_different_people_at_gate_do_not_combine_dwell() -> None:
     t0 = datetime(2026, 12, 14, 0, 0, 0, tzinfo=timezone.utc)
     p = WatchkeeperPipeline(db_path=":memory:")
     try:
-        _, a0 = p.process_frame(FrameInput(frame_id="f_p1", timestamp=t0, text="Person in red jacket at main gate"))
-        _, a1 = p.process_frame(FrameInput(frame_id="f_p2", timestamp=t0 + timedelta(seconds=65), text="Person in blue coat at main gate"))
-        assert a0 == [] and a1 == []
+        for idx, sec in enumerate((0, 70, 140)):
+            _, a0 = p.process_frame(FrameInput(frame_id=f"f_p1_{idx}", timestamp=t0 + timedelta(seconds=sec), text="Person in red jacket at main gate"))
+            assert a0 == []
+        _, a1 = p.process_frame(FrameInput(frame_id="f_p2", timestamp=t0 + timedelta(seconds=200), text="Person in blue coat at main gate"))
+        assert a1 == []
     finally:
         p.close()
 

@@ -40,6 +40,7 @@ class RuleEngine:
         # Stateful trackers keyed by subject signature
         self._dwell_start: dict[tuple[str, str], datetime] = {}
         self._dwell_frames: dict[tuple[str, str], list[str]] = {}
+        self._dwell_alerts: dict[tuple[str, str], Alert] = {}
         self._last_seen_in_zone: dict[tuple[str, str], datetime] = {}
         self._vehicle_visits_by_day: dict[tuple[str, str], list[datetime]] = {}
         self._recent_alerts: dict[tuple[str, str, str], Alert] = {}
@@ -252,6 +253,7 @@ class RuleEngine:
             if key[1] == frame.zone and key not in present_keys:
                 self._dwell_start.pop(key, None)
                 self._dwell_frames.pop(key, None)
+                self._dwell_alerts.pop(key, None)
                 self._last_seen_in_zone.pop(key, None)
 
         max_dwell_gap_s = float(self.config.get("deduplication", {}).get("max_dwell_gap_seconds", 600))
@@ -279,6 +281,7 @@ class RuleEngine:
             ):
                 self._dwell_start[dwell_key] = frame.timestamp
                 self._dwell_frames[dwell_key] = [frame.frame_id]
+                self._dwell_alerts.pop(dwell_key, None)
             else:
                 if frame.timestamp < self._dwell_start[dwell_key]:
                     self._dwell_start[dwell_key] = frame.timestamp
@@ -307,7 +310,8 @@ class RuleEngine:
                 results.append(alert)
                 continue
 
-            # Rule 1: Person lingering at main gate between 22:00 and 05:00 for > N seconds
+            # Rule 1: Person lingering at main gate between 22:00 and 05:00
+            # MEDIUM at >= 180s (3 min), upgraded in place to HIGH at >= 600s (10 min)
             r1 = self.rules.get("R1_night_gate_loitering", {})
             if (
                 r1.get("enabled", True)
@@ -316,28 +320,58 @@ class RuleEngine:
                 and self.is_night(frame.timestamp)
                 and obj.activity in {"lingering", "stationary", "present", "spotted", "entering"}
             ):
-                min_linger = float(r1.get("min_linger_seconds", 60))
-                if effective_duration > min_linger:
-                    sev, sup, note = self._apply_known_overrides("R1_night_gate_loitering", Severity(r1.get("severity", "HIGH")), frame, obj)
-                    default_note = (
-                        f"Identity is not confirmed across sightings; dwell duration {effective_duration:.0f}s > {min_linger:.0f}s."
-                        if entity_id_override is None
-                        else f"Dwell duration {effective_duration:.0f}s > {min_linger:.0f}s."
+                medium_linger = float(r1.get("medium_linger_seconds", r1.get("min_linger_seconds", 180)))
+                high_linger = float(r1.get("high_linger_seconds", 600))
+                if effective_duration >= medium_linger:
+                    target_sev = (
+                        Severity(r1.get("upgrade_severity", "HIGH"))
+                        if effective_duration >= high_linger
+                        else Severity(r1.get("severity", "MEDIUM"))
                     )
-                    alert, _ = self._emit_or_dedup(
-                        rule_id="R1_night_gate_loitering",
-                        title="Night Gate Loitering",
-                        summary=f"Person loitering at {zone_words}, {hhmm}.",
-                        severity=sev,
-                        frame=frame,
-                        subject_key=subj,
-                        entity_id=entity_id_override,
-                        recommended_action=r1.get("recommended_action", ""),
-                        history_note=history_note or note or default_note,
-                        suppressed_reason=sup,
-                        evidence_frame_ids=list(self._dwell_frames.get(dwell_key, [frame.frame_id])),
-                    )
-                    results.append(alert)
+                    sev, sup, note = self._apply_known_overrides("R1_night_gate_loitering", target_sev, frame, obj)
+                    ev_ids = list(self._dwell_frames.get(dwell_key, [frame.frame_id]))
+                    id_prefix = "Identity is not confirmed across sightings; " if entity_id_override is None else ""
+                    existing_dwell = self._dwell_alerts.get(dwell_key)
+
+                    if existing_dwell is not None and existing_dwell.status != AlertStatus.SUPPRESSED:
+                        for fid in ev_ids:
+                            if fid not in existing_dwell.frame_ids:
+                                existing_dwell.frame_ids.append(fid)
+                        existing_dwell.dedup_count += 1
+                        prev_sev = existing_dwell.severity
+                        if sev == Severity.HIGH and prev_sev != Severity.HIGH:
+                            existing_dwell.severity = Severity.HIGH
+                            existing_dwell.timestamp = frame.timestamp
+                            existing_dwell.summary = f"Person loitering at {zone_words}, {hhmm}."
+                            existing_dwell.history_note = (
+                                history_note
+                                or note
+                                or f"{id_prefix}Upgraded from {prev_sev.value} to HIGH after {effective_duration:.0f}s (>= {high_linger:.0f}s)."
+                            )
+                        else:
+                            existing_dwell.history_note = (
+                                history_note
+                                or note
+                                or f"{id_prefix}Dwell duration {effective_duration:.0f}s (>= {medium_linger:.0f}s)."
+                            )
+                        results.append(existing_dwell)
+                    else:
+                        default_note = f"{id_prefix}Dwell duration {effective_duration:.0f}s (>= {medium_linger:.0f}s)."
+                        alert, _ = self._emit_or_dedup(
+                            rule_id="R1_night_gate_loitering",
+                            title="Night Gate Loitering",
+                            summary=f"Person loitering at {zone_words}, {hhmm}.",
+                            severity=sev,
+                            frame=frame,
+                            subject_key=subj,
+                            entity_id=entity_id_override,
+                            recommended_action=r1.get("recommended_action", ""),
+                            history_note=history_note or note or default_note,
+                            suppressed_reason=sup,
+                            evidence_frame_ids=ev_ids,
+                        )
+                        self._dwell_alerts[dwell_key] = alert
+                        results.append(alert)
 
             # Rule 4: Person at perimeter or restricted zone
             r4 = self.rules.get("R4_person_perimeter_or_restricted", {})

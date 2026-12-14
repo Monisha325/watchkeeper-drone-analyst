@@ -69,17 +69,14 @@ def test_api_health_seed_and_isolated_try_sessions() -> None:
     assert len(r_truck.json()) >= 1
 
     # Two isolated Try-it sessions should not leak alerts into each other
-    r_a0 = client.post(
-        "/api/try/frame",
-        headers={"X-Session-Id": "sess_a"},
-        json={
-            "text": "Person spotted at main gate",
-            "zone": "main_gate",
-            "timestamp": "2026-12-14T00:00:00Z",
-        },
-    )
-    assert r_a0.status_code == 200
-    assert len(r_a0.json()["alerts_raised"]) == 0
+    for fid_ts in ("2026-12-13T23:57:30Z", "2026-12-13T23:58:50Z", "2026-12-14T00:00:10Z"):
+        r_a0 = client.post(
+            "/api/try/frame",
+            headers={"X-Session-Id": "sess_a"},
+            json={"text": "Person spotted at main gate", "zone": "main_gate", "timestamp": fid_ts},
+        )
+        assert r_a0.status_code == 200
+        assert len(r_a0.json()["alerts_raised"]) == 0
 
     r_a1 = client.post(
         "/api/try/frame",
@@ -140,9 +137,9 @@ def test_summary_uses_real_alert_time_instead_of_after_midnight(tmp_path, monkey
     db_file = tmp_path / "night_2245.db"
     p = WatchkeeperPipeline(db_path=db_file)
     try:
-        t0 = datetime(2026, 12, 14, 22, 43, 50, tzinfo=timezone.utc)
-        p.process_frame(FrameInput(frame_id="n1", timestamp=t0, text="Person spotted at main gate"))
-        p.process_frame(FrameInput(frame_id="n2", timestamp=t0 + timedelta(seconds=70), text="Person loitering at main gate"))
+        t0 = datetime(2026, 12, 14, 22, 41, 30, tzinfo=timezone.utc)
+        for idx, sec in enumerate((0, 70, 140, 210)):
+            p.process_frame(FrameInput(frame_id=f"n{idx}", timestamp=t0 + timedelta(seconds=sec), text="Person loitering at main gate"))
     finally:
         p.close()
 

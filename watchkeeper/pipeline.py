@@ -7,10 +7,12 @@ from pathlib import Path
 from typing import Optional
 
 from watchkeeper.db import WatchkeeperDB
+from watchkeeper.memory import EntityMemory
 from watchkeeper.rules import DEFAULT_RULES_CONFIG, RuleEngine
-from watchkeeper.schemas import Alert, AlertStatus, FrameInput, FusedFrame, SiteState, TelemetryPoint
+from watchkeeper.schemas import Alert, AlertStatus, FrameInput, FusedFrame, MatchConfidenceLabel, SiteState, TelemetryPoint
 from watchkeeper.telemetry import DEFAULT_PROPERTY_CONFIG, PropertyMap, fuse_frame, sync_telemetry
 from watchkeeper.text_parser import parse_text_frame
+from watchkeeper.verification import apply_second_look, needs_verification
 
 
 class WatchkeeperPipeline:
@@ -21,10 +23,15 @@ class WatchkeeperPipeline:
         db_path: str | Path = ":memory:",
         property_config: Path = DEFAULT_PROPERTY_CONFIG,
         rules_config: Path = DEFAULT_RULES_CONFIG,
+        enable_memory: bool = False,
+        enable_verification: bool = False,
     ) -> None:
         self.property_map = PropertyMap(property_config)
         self.rules = RuleEngine(rules_config, self.property_map)
         self.db = WatchkeeperDB(db_path)
+        self.enable_memory = enable_memory
+        self.enable_verification = enable_verification
+        self.memory = EntityMemory() if enable_memory else None
         self._last_timestamp: Optional[datetime] = None
 
     def close(self) -> None:
@@ -64,12 +71,58 @@ class WatchkeeperPipeline:
         fused = fuse_frame(obs, tel, tel_status, self.property_map, out_of_order=out_of_order)
         self.db.save_fused_frame(fused)
 
-        alerts = self.rules.evaluate(fused, explicit_duration_s=frame_input.duration_seconds)
+        entity_id_override: Optional[str] = None
+        visit_count_override: Optional[int] = None
+        memory_note = ""
+        match_label: Optional[MatchConfidenceLabel] = None
+
+        if self.memory is not None and fused.observation.objects:
+            match_res = self.memory.match_or_register(fused.observation.objects[0], fused.zone, fused.timestamp)
+            self.db.save_entity(match_res.entity)
+            entity_id_override = match_res.entity.entity_id
+            visit_count_override = match_res.visit_count_today
+            memory_note = match_res.memory_note
+            match_label = match_res.match_label
+
+        alerts = self.rules.evaluate(
+            fused,
+            explicit_duration_s=frame_input.duration_seconds,
+            entity_id_override=entity_id_override,
+            visit_count_override=visit_count_override,
+            history_note=memory_note,
+        )
         for alert in alerts:
+            if self.enable_verification and needs_verification(alert, fused, self.rules, match_label=match_label):
+                alert.status = AlertStatus.PENDING_VERIFICATION
             self.db.save_alert(alert)
 
         self._update_site_state(fused)
         return fused, alerts
+
+    def run_second_look(
+        self,
+        alert: Alert,
+        follow_up_input: FrameInput,
+        simulated: bool = True,
+    ) -> Alert:
+        """Process a follow-up frame and resolve a PENDING_VERIFICATION alert."""
+        obs = parse_text_frame(
+            frame_id=follow_up_input.frame_id,
+            timestamp=follow_up_input.timestamp,
+            text=follow_up_input.text,
+            source_type=follow_up_input.source_type,
+        )
+        tel, tel_status = sync_telemetry(
+            follow_up_input.timestamp,
+            [follow_up_input.telemetry] if follow_up_input.telemetry else [],
+            max_delta_seconds=float(self.rules.config.get("telemetry_sync", {}).get("max_delta_seconds", 15)),
+        )
+        fused_follow = fuse_frame(obs, tel, tel_status, self.property_map)
+        self.db.save_fused_frame(fused_follow)
+        updated = apply_second_look(alert, fused_follow, self.rules, simulated=simulated)
+        self.db.save_alert(updated)
+        self._update_site_state(fused_follow)
+        return updated
 
     def process_batch(
         self,

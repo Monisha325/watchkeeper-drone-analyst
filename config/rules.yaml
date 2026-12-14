@@ -13,9 +13,11 @@ rules:
   R1_night_gate_loitering:
     enabled: true
     zone: "main_gate"
-    min_linger_seconds: 60
+    medium_linger_seconds: 180
+    high_linger_seconds: 600
     max_gap_seconds: 90
-    severity: "HIGH"
+    severity: "MEDIUM"
+    upgrade_severity: "HIGH"
     requires_verification_below_confidence: 0.70
     recommended_action: "Issue a simulated drone repositioning check at the main gate and verify the visitor."
 
