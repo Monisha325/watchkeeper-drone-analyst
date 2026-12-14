@@ -1,0 +1,18 @@
+{
+  "provider": "gemini-3.5-flash-lite",
+  "prompt_version": "try-text-v2",
+  "latency_ms": 1060.9,
+  "raw_text": "{\n  \"objects\": [\n    {\n      \"object_type\": \"van\",\n      \"color\": \"white\",\n      \"make_model\": null,\n      \"activity\": \"stationary\",\n      \"zone_cue\": \"driveway\",\n      \"confidence\": 0.95,\n      \"plate\": null\n    }\n  ]\n}",
+  "objects": [
+    {
+      "object_type": "van",
+      "color": "white",
+      "make_model": null,
+      "activity": "stationary",
+      "zone_cue": "driveway",
+      "confidence": 0.95,
+      "bbox": null,
+      "attributes": {}
+    }
+  ]
+}

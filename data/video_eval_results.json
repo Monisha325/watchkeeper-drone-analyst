@@ -1,0 +1,495 @@
+{
+  "clip": "K\u00f6ln West, Ausfahrt A4 Klettenberg, von oben (CC BY-SA 4.0)",
+  "providers": [
+    {
+      "provider": "gemini-3.5-flash-lite",
+      "frames_evaluated": 20,
+      "object_accuracy": 1.0,
+      "color_accuracy": 1.0,
+      "valid_json_rate": 1.0,
+      "avg_uncached_latency_ms": 0.0,
+      "total_api_calls": 0,
+      "calls_per_frame": 0.0,
+      "rows": [
+        {
+          "frame_id": "vf_001",
+          "expected_present": false,
+          "expected_types": [],
+          "pred_types": [],
+          "pred_colors": [],
+          "obj_ok": true,
+          "num_objects": 0,
+          "latency_ms": 0.0,
+          "cache_hit": true
+        },
+        {
+          "frame_id": "vf_002",
+          "expected_present": false,
+          "expected_types": [],
+          "pred_types": [],
+          "pred_colors": [],
+          "obj_ok": true,
+          "num_objects": 0,
+          "latency_ms": 0.0,
+          "cache_hit": true
+        },
+        {
+          "frame_id": "vf_003",
+          "expected_present": true,
+          "expected_types": [
+            "car"
+          ],
+          "pred_types": [
+            "car"
+          ],
+          "pred_colors": [
+            "black",
+            "red",
+            "white"
+          ],
+          "obj_ok": true,
+          "num_objects": 5,
+          "latency_ms": 0.0,
+          "cache_hit": true
+        },
+        {
+          "frame_id": "vf_004",
+          "expected_present": true,
+          "expected_types": [
+            "car"
+          ],
+          "pred_types": [
+            "car"
+          ],
+          "pred_colors": [
+            "black",
+            "red",
+            "white"
+          ],
+          "obj_ok": true,
+          "num_objects": 5,
+          "latency_ms": 0.0,
+          "cache_hit": true
+        },
+        {
+          "frame_id": "vf_005",
+          "expected_present": true,
+          "expected_types": [
+            "car"
+          ],
+          "pred_types": [
+            "car",
+            "van"
+          ],
+          "pred_colors": [
+            "black",
+            "blue",
+            "white"
+          ],
+          "obj_ok": true,
+          "num_objects": 5,
+          "latency_ms": 0.0,
+          "cache_hit": true
+        },
+        {
+          "frame_id": "vf_006",
+          "expected_present": true,
+          "expected_types": [
+            "car",
+            "van"
+          ],
+          "pred_types": [
+            "car"
+          ],
+          "pred_colors": [
+            "black",
+            "silver",
+            "white"
+          ],
+          "obj_ok": true,
+          "num_objects": 5,
+          "latency_ms": 0.0,
+          "cache_hit": true
+        },
+        {
+          "frame_id": "vf_007",
+          "expected_present": true,
+          "expected_types": [
+            "car"
+          ],
+          "pred_types": [
+            "car"
+          ],
+          "pred_colors": [
+            "black",
+            "blue",
+            "white"
+          ],
+          "obj_ok": true,
+          "num_objects": 5,
+          "latency_ms": 0.0,
+          "cache_hit": true
+        },
+        {
+          "frame_id": "vf_008",
+          "expected_present": true,
+          "expected_types": [
+            "car"
+          ],
+          "pred_types": [
+            "car",
+            "truck"
+          ],
+          "pred_colors": [
+            "black",
+            "red",
+            "white"
+          ],
+          "obj_ok": true,
+          "num_objects": 5,
+          "latency_ms": 0.0,
+          "cache_hit": true
+        },
+        {
+          "frame_id": "vf_009",
+          "expected_present": true,
+          "expected_types": [
+            "car",
+            "van"
+          ],
+          "pred_types": [
+            "car",
+            "van"
+          ],
+          "pred_colors": [
+            "black",
+            "red",
+            "white"
+          ],
+          "obj_ok": true,
+          "num_objects": 5,
+          "latency_ms": 0.0,
+          "cache_hit": true
+        },
+        {
+          "frame_id": "vf_010",
+          "expected_present": true,
+          "expected_types": [
+            "car"
+          ],
+          "pred_types": [
+            "car"
+          ],
+          "pred_colors": [
+            "red",
+            "silver",
+            "white"
+          ],
+          "obj_ok": true,
+          "num_objects": 5,
+          "latency_ms": 0.0,
+          "cache_hit": true
+        },
+        {
+          "frame_id": "vf_011",
+          "expected_present": true,
+          "expected_types": [
+            "car"
+          ],
+          "pred_types": [
+            "car",
+            "truck"
+          ],
+          "pred_colors": [
+            "blue",
+            "white"
+          ],
+          "obj_ok": true,
+          "num_objects": 5,
+          "latency_ms": 0.0,
+          "cache_hit": true
+        },
+        {
+          "frame_id": "vf_012",
+          "expected_present": true,
+          "expected_types": [
+            "car",
+            "van"
+          ],
+          "pred_types": [
+            "car"
+          ],
+          "pred_colors": [
+            "black",
+            "light",
+            "white"
+          ],
+          "obj_ok": true,
+          "num_objects": 5,
+          "latency_ms": 0.0,
+          "cache_hit": true
+        },
+        {
+          "frame_id": "vf_013",
+          "expected_present": true,
+          "expected_types": [
+            "car"
+          ],
+          "pred_types": [
+            "car"
+          ],
+          "pred_colors": [
+            "black",
+            "white"
+          ],
+          "obj_ok": true,
+          "num_objects": 4,
+          "latency_ms": 0.0,
+          "cache_hit": true
+        },
+        {
+          "frame_id": "vf_014",
+          "expected_present": true,
+          "expected_types": [
+            "car"
+          ],
+          "pred_types": [
+            "car"
+          ],
+          "pred_colors": [
+            "black",
+            "white"
+          ],
+          "obj_ok": true,
+          "num_objects": 5,
+          "latency_ms": 0.0,
+          "cache_hit": true
+        },
+        {
+          "frame_id": "vf_015",
+          "expected_present": true,
+          "expected_types": [
+            "car"
+          ],
+          "pred_types": [
+            "car"
+          ],
+          "pred_colors": [
+            "black",
+            "light"
+          ],
+          "obj_ok": true,
+          "num_objects": 5,
+          "latency_ms": 0.0,
+          "cache_hit": true
+        },
+        {
+          "frame_id": "vf_016",
+          "expected_present": true,
+          "expected_types": [
+            "truck",
+            "car"
+          ],
+          "pred_types": [
+            "car",
+            "truck"
+          ],
+          "pred_colors": [
+            "black",
+            "red",
+            "white"
+          ],
+          "obj_ok": true,
+          "num_objects": 5,
+          "latency_ms": 0.0,
+          "cache_hit": true
+        },
+        {
+          "frame_id": "vf_017",
+          "expected_present": true,
+          "expected_types": [
+            "truck",
+            "car"
+          ],
+          "pred_types": [
+            "car",
+            "truck"
+          ],
+          "pred_colors": [
+            "black",
+            "white"
+          ],
+          "obj_ok": true,
+          "num_objects": 5,
+          "latency_ms": 0.0,
+          "cache_hit": true
+        },
+        {
+          "frame_id": "vf_018",
+          "expected_present": true,
+          "expected_types": [
+            "truck",
+            "car"
+          ],
+          "pred_types": [
+            "car",
+            "truck"
+          ],
+          "pred_colors": [
+            "black",
+            "white"
+          ],
+          "obj_ok": true,
+          "num_objects": 5,
+          "latency_ms": 0.0,
+          "cache_hit": true
+        },
+        {
+          "frame_id": "vf_019",
+          "expected_present": true,
+          "expected_types": [
+            "truck",
+            "car"
+          ],
+          "pred_types": [
+            "car",
+            "truck"
+          ],
+          "pred_colors": [
+            "black",
+            "white"
+          ],
+          "obj_ok": true,
+          "num_objects": 5,
+          "latency_ms": 0.0,
+          "cache_hit": true
+        },
+        {
+          "frame_id": "vf_020",
+          "expected_present": true,
+          "expected_types": [
+            "car"
+          ],
+          "pred_types": [
+            "car"
+          ],
+          "pred_colors": [
+            "black",
+            "gray",
+            "white"
+          ],
+          "obj_ok": true,
+          "num_objects": 5,
+          "latency_ms": 0.0,
+          "cache_hit": true
+        }
+      ]
+    }
+  ],
+  "second_look": {
+    "frame_id": "vf_018",
+    "crop_box": [
+      0.45,
+      0.3,
+      0.62,
+      0.46
+    ],
+    "simulated": false,
+    "full_frame_objects": [
+      {
+        "object_type": "truck",
+        "color": "white",
+        "make_model": null,
+        "activity": "moving",
+        "zone_cue": "road",
+        "confidence": 0.95,
+        "bbox": [
+          0.491,
+          0.328,
+          0.57,
+          0.404
+        ],
+        "attributes": {}
+      },
+      {
+        "object_type": "car",
+        "color": "white",
+        "make_model": null,
+        "activity": "moving",
+        "zone_cue": "road",
+        "confidence": 0.9,
+        "bbox": [
+          0.948,
+          0.518,
+          0.984,
+          0.553
+        ],
+        "attributes": {}
+      },
+      {
+        "object_type": "car",
+        "color": "dark",
+        "make_model": null,
+        "activity": "moving",
+        "zone_cue": "road",
+        "confidence": 0.9,
+        "bbox": [
+          0.789,
+          0.489,
+          0.809,
+          0.514
+        ],
+        "attributes": {}
+      },
+      {
+        "object_type": "car",
+        "color": "white",
+        "make_model": null,
+        "activity": "moving",
+        "zone_cue": "road",
+        "confidence": 0.88,
+        "bbox": [
+          0.778,
+          0.363,
+          0.799,
+          0.384
+        ],
+        "attributes": {}
+      },
+      {
+        "object_type": "car",
+        "color": "dark",
+        "make_model": null,
+        "activity": "moving",
+        "zone_cue": "road",
+        "confidence": 0.88,
+        "bbox": [
+          0.301,
+          0.33,
+          0.321,
+          0.352
+        ],
+        "attributes": {}
+      }
+    ],
+    "crop_second_look_objects": [
+      {
+        "object_type": "truck",
+        "color": "white",
+        "make_model": null,
+        "activity": "moving",
+        "zone_cue": "road",
+        "confidence": 0.98,
+        "bbox": [
+          0.245,
+          0.18,
+          0.702,
+          0.665
+        ],
+        "attributes": {}
+      }
+    ],
+    "crop_latency_ms": 0.0,
+    "crop_cache_hit": true
+  }
+}

@@ -150,3 +150,61 @@ def test_summary_uses_real_alert_time_instead_of_after_midnight(tmp_path, monkey
     summary = res.json()["summary"]
     assert "22:45" in summary
     assert "after midnight" not in summary.lower()
+
+
+def test_try_rate_limit_returns_429_after_10_requests() -> None:
+    """Public /api/try/frame enforces sliding-window rate limit (10 req / 60s -> HTTP 429)."""
+    from watchkeeper.api import TRY_RATE_LIMIT_MAX_REQUESTS, _TRY_RATE_BUCKETS
+
+    _TRY_RATE_BUCKETS.clear()
+    client = TestClient(app)
+    sid = "sess_ratelimit"
+    try:
+        for i in range(TRY_RATE_LIMIT_MAX_REQUESTS):
+            r = client.post(
+                "/api/try/frame",
+                headers={"X-Session-Id": sid},
+                json={"text": f"Empty driveway {i}", "zone": "driveway", "timestamp": "2026-12-14T12:00:00Z"},
+            )
+            assert r.status_code == 200
+
+        r_over = client.post(
+            "/api/try/frame",
+            headers={"X-Session-Id": sid},
+            json={"text": "Empty driveway over", "zone": "driveway", "timestamp": "2026-12-14T12:00:00Z"},
+        )
+        assert r_over.status_code == 429
+        assert "Retry-After" in r_over.headers
+    finally:
+        client.post("/api/try/reset", headers={"X-Session-Id": sid})
+        _TRY_RATE_BUCKETS.clear()
+
+
+def test_try_unrecognized_input_says_i_did_not_understand() -> None:
+    """Fix 4: Unrecognized Try-it text returns understood=False and 'I did not understand this'."""
+    from watchkeeper.api import _TRY_RATE_BUCKETS
+
+    _TRY_RATE_BUCKETS.clear()
+    client = TestClient(app)
+    sid = "sess_unrecognized"
+    try:
+        r_unk = client.post(
+            "/api/try/frame",
+            headers={"X-Session-Id": sid},
+            json={"text": "A raccoon knocked over the flower pot near the porch", "timestamp": "2026-12-14T15:00:00Z"},
+        )
+        assert r_unk.status_code == 200
+        body = r_unk.json()
+        assert body["understood"] is False
+        assert body["message"] == "I did not understand this"
+
+        r_clr = client.post(
+            "/api/try/frame",
+            headers={"X-Session-Id": sid},
+            json={"text": "Empty driveway", "timestamp": "2026-12-14T15:05:00Z"},
+        )
+        assert r_clr.status_code == 200
+        assert r_clr.json()["understood"] is True
+    finally:
+        client.post("/api/try/reset", headers={"X-Session-Id": sid})
+        _TRY_RATE_BUCKETS.clear()

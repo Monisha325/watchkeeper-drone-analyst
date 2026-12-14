@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import json
 import os
+import time
 import uuid
+from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -16,6 +19,7 @@ from pydantic import BaseModel
 
 from watchkeeper import __version__
 from watchkeeper.db import WatchkeeperDB
+from watchkeeper.llm import ModelAdapter
 from watchkeeper.pipeline import WatchkeeperPipeline
 from watchkeeper.schemas import FrameInput, TelemetryPoint
 from watchkeeper.telemetry import PropertyMap
@@ -23,6 +27,12 @@ from watchkeeper.telemetry import PropertyMap
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_SEED_DB = BASE_DIR / "data" / "seed.db"
 STATIC_DIR = BASE_DIR / "static"
+VIDEO_FRAMES_DIR = BASE_DIR / "data" / "video_frames"
+
+# Public "Try it" rate limiting & session cap to protect API quota and free-tier RAM
+TRY_RATE_LIMIT_MAX_REQUESTS = 10
+TRY_RATE_LIMIT_WINDOW_SECONDS = 60
+MAX_TRY_SESSIONS = 100
 
 app = FastAPI(title="Watchkeeper — Drone Security Analyst Agent", version=__version__)
 
@@ -35,6 +45,26 @@ app.add_middleware(
 
 # Isolated in-memory pipelines for Try-it visitor sessions (resets cleanly on restart/reset)
 _TRY_SESSIONS: dict[str, WatchkeeperPipeline] = {}
+_TRY_RATE_BUCKETS: dict[str, deque[float]] = {}
+
+
+def _enforce_try_rate_limit(client_key: str) -> None:
+    now = time.monotonic()
+    bucket = _TRY_RATE_BUCKETS.setdefault(client_key, deque())
+    cutoff = now - TRY_RATE_LIMIT_WINDOW_SECONDS
+    while bucket and bucket[0] < cutoff:
+        bucket.popleft()
+    if len(bucket) >= TRY_RATE_LIMIT_MAX_REQUESTS:
+        retry_after = max(1, int(TRY_RATE_LIMIT_WINDOW_SECONDS - (now - bucket[0])) + 1)
+        raise HTTPException(
+            status_code=429,
+            detail=(
+                f"Rate limit exceeded on public Try it: max {TRY_RATE_LIMIT_MAX_REQUESTS} "
+                f"requests per {TRY_RATE_LIMIT_WINDOW_SECONDS}s."
+            ),
+            headers={"Retry-After": str(retry_after)},
+        )
+    bucket.append(now)
 
 
 def _get_seed_db() -> WatchkeeperDB:
@@ -48,6 +78,10 @@ def _get_seed_db() -> WatchkeeperDB:
 
 def _get_try_session(session_id: str) -> WatchkeeperPipeline:
     if session_id not in _TRY_SESSIONS:
+        if len(_TRY_SESSIONS) >= MAX_TRY_SESSIONS:
+            oldest_sid = next(iter(_TRY_SESSIONS))
+            old_pipe = _TRY_SESSIONS.pop(oldest_sid)
+            old_pipe.close()
         _TRY_SESSIONS[session_id] = WatchkeeperPipeline(db_path=":memory:")
     return _TRY_SESSIONS[session_id]
 
@@ -252,9 +286,12 @@ def search_events(
 
 @app.post("/api/try/frame")
 def try_frame(
+    request: Request,
     payload: TryFrameRequest,
     x_session_id: Optional[str] = Header(default=None),
 ) -> dict[str, Any]:
+    client_host = request.client.host if request.client else "unknown"
+    _enforce_try_rate_limit(client_host)
     sid = x_session_id or "default"
     pipeline = _get_try_session(sid)
     ts = payload.timestamp or datetime.now(timezone.utc)
@@ -275,6 +312,7 @@ def try_frame(
             source="simulated",
         )
 
+    obs = ModelAdapter().parse_try_text(frame_id=frame_id, timestamp=ts, text=payload.text)
     fused, alerts = pipeline.process_frame(
         FrameInput(
             frame_id=frame_id,
@@ -283,11 +321,23 @@ def try_frame(
             telemetry=telemetry,
             duration_seconds=payload.duration_seconds,
         ),
-        parser_used="keyword_fallback",
+        parser_used=obs.parser_used,
+        observation_override=obs,
+    )
+    clear_phrases = ("nothing detected", "empty", "all clear", "no objects", "no one", "false alarm cleared")
+    is_explicit_clear = any(p in payload.text.lower() for p in clear_phrases)
+    recognized = [o for o in obs.objects if o.object_type != "unknown"]
+    understood = bool(recognized) or is_explicit_clear
+    message = (
+        "I did not understand this"
+        if not understood
+        else ("No alert raised" if not alerts else f"{len(alerts)} alert(s) raised")
     )
     return {
         "session_id": sid,
         "parser_used": fused.observation.parser_used,
+        "understood": understood,
+        "message": message,
         "fused_frame": fused.model_dump(mode="json"),
         "alerts_raised": [a.model_dump(mode="json") for a in alerts],
         "all_session_alerts": pipeline.db.get_alerts(include_suppressed=True),
@@ -304,8 +354,58 @@ def try_reset(x_session_id: Optional[str] = Header(default=None)) -> dict[str, s
     return {"status": "reset", "session_id": sid}
 
 
+@app.get("/api/video-labels-review")
+def get_video_labels_review() -> dict[str, Any]:
+    labels_p = BASE_DIR / "data" / "video_labels.json"
+    eval_p = BASE_DIR / "data" / "video_eval_results.json"
+    manifest_p = BASE_DIR / "data" / "video_manifest.json"
+    labels = json.loads(labels_p.read_text(encoding="utf-8")) if labels_p.exists() else []
+    eval_data = json.loads(eval_p.read_text(encoding="utf-8")) if eval_p.exists() else {}
+    manifest = json.loads(manifest_p.read_text(encoding="utf-8")) if manifest_p.exists() else []
+    manifest_map = {m["frame_id"]: m for m in manifest}
+    pred_rows: dict[str, dict[str, Any]] = {}
+    for prov in eval_data.get("providers", []):
+        for row in prov.get("rows", []):
+            pred_rows[row["frame_id"]] = row
+
+    items = []
+    for lbl in labels:
+        fid = lbl["frame_id"]
+        m = manifest_map.get(fid, {})
+        pr = pred_rows.get(fid, {})
+        items.append(
+            {
+                "frame_id": fid,
+                "image_url": f"/video_frames/{fid}.jpg",
+                "video_time_s": m.get("video_time_s"),
+                "expected_present": lbl.get("expected_present"),
+                "expected_types": lbl.get("expected_types", []),
+                "expected_colors": lbl.get("expected_colors", []),
+                "notes": lbl.get("notes", ""),
+                "pred_types": pr.get("pred_types", []),
+                "pred_colors": pr.get("pred_colors", []),
+                "obj_ok": pr.get("obj_ok"),
+            }
+        )
+    return {
+        "note": "Early experiment on motorway clip (awaiting replacement property clip).",
+        "clip": eval_data.get("clip", ""),
+        "items": items,
+    }
+
+
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+if VIDEO_FRAMES_DIR.exists():
+    app.mount("/video_frames", StaticFiles(directory=str(VIDEO_FRAMES_DIR)), name="video_frames")
+
+
+@app.get("/labels-review")
+def labels_review_page() -> FileResponse:
+    page = STATIC_DIR / "labels_review.html"
+    if not page.exists():
+        raise HTTPException(status_code=404, detail="Labels review page not found.")
+    return FileResponse(str(page))
 
 
 @app.get("/")

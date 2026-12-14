@@ -27,17 +27,17 @@ MAKE_MODEL_PATTERNS = [
 ]
 
 ZONE_PATTERNS: list[tuple[str, str]] = [
-    (r"\bmain\s+gate\b|\bfront\s+gate\b|\bgate\b", "main_gate"),
+    (r"\b(?:main|front|side|back|rear)\s+gate\b|\bgate\b", "main_gate"),
     (r"\brestricted(?:\s+zone|\s+shed|\s+vault)?\b|\btool\s+shed\b|\bvault\b", "restricted_zone"),
     (r"\bgarage\b", "garage"),
-    (r"\bdriveway\b", "driveway"),
+    (r"\bdriveway(?:\s+entrance)?\b", "driveway"),
     (r"\bcourtyard\b|\byard\b|\bpatio\b", "courtyard"),
     (r"\bperimeter\b|\bfence\b", "perimeter"),
 ]
 
 ACTIVITY_MAP: list[tuple[str, str]] = [
-    (r"\bloiter(?:ing)?\b|\blinger(?:ing)?\b|\bwaiting\b|\bhanging\s+around\b", "lingering"),
-    (r"\bstationary\b|\bparked\b|\bidling\b|\bstopped\b", "stationary"),
+    (r"\bstationary\b|\bparked\b|\bidl(?:e|es|ing)\b|\bwaiting\b|\bstopped\b", "stationary"),
+    (r"\bloiter(?:ing)?\b|\blinger(?:ing)?\b|\bhanging\s+around\b", "lingering"),
     (r"\bentering\b|\bpulling\s+in\b|\bdriving\s+in\b", "entering"),
     (r"\bmoving\b|\bwalking\b|\brunning\b|\bdriving\b|\bpassing\b", "moving"),
     (r"\brising\b|\bburning\b|\bbillowing\b", "rising"),
@@ -46,6 +46,42 @@ ACTIVITY_MAP: list[tuple[str, str]] = [
 
 CONFIDENCE_RE = re.compile(r"\[conf(?:idence)?\s*[:=]\s*(0?\.\d+|1\.0|1)\]", re.IGNORECASE)
 PLATE_RE = re.compile(r"(?:\[plate\s*[:=]\s*|\bplate\s+)([A-Z0-9]{2,4}-?[A-Z0-9]{2,5})\]?", re.IGNORECASE)
+
+WORD_NUMBERS = {
+    "a": 1.0, "an": 1.0, "one": 1.0, "two": 2.0, "three": 3.0, "four": 4.0,
+    "five": 5.0, "six": 6.0, "seven": 7.0, "eight": 8.0, "nine": 9.0, "ten": 10.0,
+    "fifteen": 15.0, "twenty": 20.0, "thirty": 30.0, "forty": 40.0, "forty-five": 45.0,
+}
+
+DURATION_NUM_RE = re.compile(
+    r"\b(?:for\s+)?(\d+(?:\.\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|forty-five)\s+"
+    r"(seconds?|secs?|minutes?|mins?|hours?|hrs?)\b",
+    re.IGNORECASE,
+)
+
+
+def extract_stated_duration_seconds(text: str) -> Optional[float]:
+    """Extract stated durations like 'for 8 minutes', 'half an hour', 'for 45 seconds'."""
+    lower = text.lower()
+    if re.search(r"\bhalf\s+(?:an\s+)?hour\b", lower):
+        return 1800.0
+    if re.search(r"\bquarter\s+(?:of\s+an\s+)?hour\b", lower):
+        return 900.0
+
+    m = DURATION_NUM_RE.search(lower)
+    if not m:
+        return None
+    raw_val, unit = m.group(1).lower(), m.group(2).lower()
+    val = WORD_NUMBERS.get(raw_val)
+    if val is None:
+        val = float(raw_val)
+    if unit.startswith("sec"):
+        return val
+    if unit.startswith("min"):
+        return val * 60.0
+    if unit.startswith("h"):
+        return val * 3600.0
+    return None
 
 
 def _normalize_object_type(token: str) -> str:
@@ -120,6 +156,7 @@ def parse_text_frame(
     activity = _extract_activity(cleaned)
     confidence = _extract_confidence(cleaned)
     plate = _extract_plate(cleaned)
+    stated_duration = extract_stated_duration_seconds(cleaned) if source_type == SourceType.TEXT else None
 
     objects: list[DetectedObject] = []
 
@@ -216,4 +253,5 @@ def parse_text_frame(
         objects=objects,
         parser_used=parser_used,
         prompt_version="text-v1",
+        stated_duration_seconds=stated_duration,
     )

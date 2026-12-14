@@ -1,0 +1,18 @@
+{
+  "provider": "gemini-3.5-flash-lite",
+  "prompt_version": "try-text-v1",
+  "latency_ms": 1554.3,
+  "raw_text": "{\"objects\": [{\"object_type\": \"unknown\", \"color\": null, \"make_model\": null, \"activity\": \"spotted\", \"zone_cue\": \"perimeter\", \"confidence\": 0.9, \"plate\": null}]}",
+  "objects": [
+    {
+      "object_type": "unknown",
+      "color": null,
+      "make_model": null,
+      "activity": "spotted",
+      "zone_cue": "perimeter",
+      "confidence": 0.9,
+      "bbox": null,
+      "attributes": {}
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+[
+  {"frame_id": "vf_001", "expected_present": false, "expected_types": [], "expected_colors": [], "notes": "Black fade-in"},
+  {"frame_id": "vf_002", "expected_present": false, "expected_types": [], "expected_colors": [], "notes": "Dark title overlay"},
+  {"frame_id": "vf_003", "expected_present": true, "expected_types": ["car"], "expected_colors": ["black", "white", "red"], "notes": "Highway traffic cars"},
+  {"frame_id": "vf_004", "expected_present": true, "expected_types": ["car"], "expected_colors": ["black", "white"], "notes": "Highway traffic cars"},
+  {"frame_id": "vf_005", "expected_present": true, "expected_types": ["car"], "expected_colors": ["black", "white"], "notes": "Highway traffic cars"},
+  {"frame_id": "vf_006", "expected_present": true, "expected_types": ["car", "van"], "expected_colors": ["black", "silver", "white"], "notes": "Cars + white van"},
+  {"frame_id": "vf_007", "expected_present": true, "expected_types": ["car"], "expected_colors": ["black", "white"], "notes": "Highway traffic cars"},
+  {"frame_id": "vf_008", "expected_present": true, "expected_types": ["car"], "expected_colors": ["black", "white", "red"], "notes": "Highway traffic cars"},
+  {"frame_id": "vf_009", "expected_present": true, "expected_types": ["car", "van"], "expected_colors": ["red", "white", "black"], "notes": "Red van, black van, cars"},
+  {"frame_id": "vf_010", "expected_present": true, "expected_types": ["car"], "expected_colors": ["white", "black", "red"], "notes": "Highway cars and red vehicle"},
+  {"frame_id": "vf_011", "expected_present": true, "expected_types": ["car"], "expected_colors": ["black", "white"], "notes": "Overhead traffic"},
+  {"frame_id": "vf_012", "expected_present": true, "expected_types": ["car", "van"], "expected_colors": ["white", "black", "silver"], "notes": "Cars and white van"},
+  {"frame_id": "vf_013", "expected_present": true, "expected_types": ["car"], "expected_colors": ["black", "white"], "notes": "Highway traffic cars"},
+  {"frame_id": "vf_014", "expected_present": true, "expected_types": ["car"], "expected_colors": ["black", "white"], "notes": "Highway traffic cars"},
+  {"frame_id": "vf_015", "expected_present": true, "expected_types": ["car"], "expected_colors": ["black", "white"], "notes": "Highway traffic cars"},
+  {"frame_id": "vf_016", "expected_present": true, "expected_types": ["truck", "car"], "expected_colors": ["white", "black"], "notes": "White semi truck + cars"},
+  {"frame_id": "vf_017", "expected_present": true, "expected_types": ["truck", "car"], "expected_colors": ["white", "black"], "notes": "White semi truck + cars"},
+  {"frame_id": "vf_018", "expected_present": true, "expected_types": ["truck", "car"], "expected_colors": ["white", "black"], "notes": "White semi truck center + cars"},
+  {"frame_id": "vf_019", "expected_present": true, "expected_types": ["truck", "car"], "expected_colors": ["white", "black"], "notes": "White semi truck right + cars"},
+  {"frame_id": "vf_020", "expected_present": true, "expected_types": ["car"], "expected_colors": ["black", "white"], "notes": "Highway traffic cars"}
+]

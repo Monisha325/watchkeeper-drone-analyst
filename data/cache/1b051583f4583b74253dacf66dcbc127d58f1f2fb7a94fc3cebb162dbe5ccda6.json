@@ -1,0 +1,84 @@
+{
+  "provider": "gemini-3.5-flash-lite",
+  "prompt_version": "vision-v1",
+  "crop_box": null,
+  "latency_ms": 3278.3,
+  "raw_text": "{\n  \"objects\": [\n    {\n      \"object_type\": \"car\",\n      \"color\": \"red\",\n      \"make_model\": null,\n      \"activity\": \"moving\",\n      \"zone_cue\": \"road\",\n      \"confidence\": 0.95,\n      \"bbox\": [\n        244,\n        381,\n        267,\n        401\n      ]\n    },\n    {\n      \"object_type\": \"car\",\n      \"color\": \"black\",\n      \"make_model\": null,\n      \"activity\": \"moving\",\n      \"zone_cue\": \"road\",\n      \"confidence\": 0.95,\n      \"bbox\": [\n        312,\n        342,\n        334,\n        360\n      ]\n    },\n    {\n      \"object_type\": \"truck\",\n      \"color\": \"white\",\n      \"make_model\": null,\n      \"activity\": \"moving\",\n      \"zone_cue\": \"road\",\n      \"confidence\": 0.9,\n      \"bbox\": [\n        132,\n        107,\n        152,\n        131\n      ]\n    },\n    {\n      \"object_type\": \"car\",\n      \"color\": \"black\",\n      \"make_model\": null,\n      \"activity\": \"moving\",\n      \"zone_cue\": \"road\",\n      \"confidence\": 0.95,\n      \"bbox\": [\n        615,\n        229,\n        639,\n        253\n      ]\n    },\n    {\n      \"object_type\": \"car\",\n      \"color\": \"white\",\n      \"make_model\": null,\n      \"activity\": \"moving\",\n      \"zone_cue\": \"road\",\n      \"confidence\": 0.9,\n      \"bbox\": [\n        667,\n        198,\n        686,\n        217\n      ]\n    }\n  ]\n}",
+  "objects": [
+    {
+      "object_type": "car",
+      "color": "red",
+      "make_model": null,
+      "activity": "moving",
+      "zone_cue": "road",
+      "confidence": 0.95,
+      "bbox": [
+        244.0,
+        381.0,
+        267.0,
+        401.0
+      ],
+      "attributes": {}
+    },
+    {
+      "object_type": "car",
+      "color": "black",
+      "make_model": null,
+      "activity": "moving",
+      "zone_cue": "road",
+      "confidence": 0.95,
+      "bbox": [
+        312.0,
+        342.0,
+        334.0,
+        360.0
+      ],
+      "attributes": {}
+    },
+    {
+      "object_type": "truck",
+      "color": "white",
+      "make_model": null,
+      "activity": "moving",
+      "zone_cue": "road",
+      "confidence": 0.9,
+      "bbox": [
+        132.0,
+        107.0,
+        152.0,
+        131.0
+      ],
+      "attributes": {}
+    },
+    {
+      "object_type": "car",
+      "color": "black",
+      "make_model": null,
+      "activity": "moving",
+      "zone_cue": "road",
+      "confidence": 0.95,
+      "bbox": [
+        615.0,
+        229.0,
+        639.0,
+        253.0
+      ],
+      "attributes": {}
+    },
+    {
+      "object_type": "car",
+      "color": "white",
+      "make_model": null,
+      "activity": "moving",
+      "zone_cue": "road",
+      "confidence": 0.9,
+      "bbox": [
+        667.0,
+        198.0,
+        686.0,
+        217.0
+      ],
+      "attributes": {}
+    }
+  ]
+}

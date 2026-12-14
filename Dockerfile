@@ -13,6 +13,7 @@ COPY config/ ./config/
 COPY watchkeeper/ ./watchkeeper/
 COPY scripts/ ./scripts/
 COPY static/ ./static/
+COPY data/ ./data/
 
 RUN python -m scripts.build_seed
 

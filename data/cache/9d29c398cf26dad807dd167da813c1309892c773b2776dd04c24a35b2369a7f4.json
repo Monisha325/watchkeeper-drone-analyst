@@ -1,0 +1,18 @@
+{
+  "provider": "gemini-3.5-flash-lite",
+  "prompt_version": "try-text-v1",
+  "latency_ms": 1201.4,
+  "raw_text": "{\n  \"objects\": [\n    {\n      \"object_type\": \"smoke\",\n      \"color\": \"grey\",\n      \"make_model\": null,\n      \"activity\": \"rising\",\n      \"zone_cue\": \"garage\",\n      \"confidence\": 0.95,\n      \"plate\": null\n    }\n  ]\n}",
+  "objects": [
+    {
+      "object_type": "smoke",
+      "color": "grey",
+      "make_model": null,
+      "activity": "rising",
+      "zone_cue": "garage",
+      "confidence": 0.95,
+      "bbox": null,
+      "attributes": {}
+    }
+  ]
+}

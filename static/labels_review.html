@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Watchkeeper — Video Labels Inspection (Early Motorway Experiment)</title>
+  <style>
+    body { margin: 0; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f8fafc; color: #0f172a; line-height: 1.5; }
+    .container { max-width: 1120px; margin: 0 auto; padding: 20px; }
+    .banner { background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; border-radius: 10px; padding: 14px 16px; margin-bottom: 18px; font-size: 14px; }
+    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; margin-bottom: 14px; display: grid; grid-template-columns: 320px 1fr; gap: 16px; align-items: start; }
+    @media (max-width: 760px) { .card { grid-template-columns: 1fr; } }
+    img { width: 100%; border-radius: 8px; border: 1px solid #cbd5e1; display: block; }
+    .fid { font-weight: 700; font-size: 15px; margin-bottom: 6px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 13px; }
+    .box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; }
+    .warn { color: #b45309; font-weight: 600; }
+    .ok { color: #0f766e; font-weight: 600; }
+    a { color: #2563eb; text-decoration: none; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <p><a href="/">← Back to Dashboard</a></p>
+    <h1 style="margin:0 0 8px;">Video Frame Labels Inspection</h1>
+    <div class="banner" id="clip-note">Loading early motorway experiment...</div>
+    <div id="list"></div>
+  </div>
+  <script>
+    fetch("/api/video-labels-review").then(r => r.json()).then(data => {
+      document.getElementById("clip-note").innerHTML =
+        `<strong>${data.note}</strong><br>Clip: ${data.clip}. Hand-labelled by AI from visual inspection before running the model. ` +
+        `Note: <code>obj_acc</code> / <code>color_acc</code> count a hit if <em>at least one</em> expected type/colour matches (see missed <code>van</code> on vf_006 and vf_012).`;
+      document.getElementById("list").innerHTML = data.items.map(it => {
+        const missed = (it.expected_types || []).filter(t => !(it.pred_types || []).includes(t));
+        return `
+          <div class="card">
+            <img src="${it.image_url}" alt="${it.frame_id}" loading="lazy" />
+            <div>
+              <div class="fid">${it.frame_id} (${it.video_time_s}s) — ${it.notes}</div>
+              <div class="grid">
+                <div class="box">
+                  <strong>Hand Label (video_labels.json)</strong><br>
+                  Present: ${it.expected_present}<br>
+                  Types: ${(it.expected_types || []).join(", ") || "none"}<br>
+                  Colours: ${(it.expected_colors || []).join(", ") || "none"}
+                </div>
+                <div class="box">
+                  <strong>Gemini 3.5 Flash-Lite Prediction</strong><br>
+                  Types: ${(it.pred_types || []).join(", ") || "none"}<br>
+                  Colours: ${(it.pred_colors || []).join(", ") || "none"}<br>
+                  Overlap check: <span class="${it.obj_ok ? "ok" : "warn"}">${it.obj_ok ? "HIT" : "MISS"}</span>
+                  ${missed.length ? `<br><span class="warn">Missed expected type: ${missed.join(", ")}</span>` : ""}
+                </div>
+              </div>
+            </div>
+          </div>`;
+      }).join("");
+    });
+  </script>
+</body>
+</html>

@@ -49,6 +49,7 @@ rules:
     zones:
       - "main_gate"
       - "garage"
+      - "driveway"
     min_stationary_seconds: 300
     max_gap_seconds: 180
     severity: "LOW"

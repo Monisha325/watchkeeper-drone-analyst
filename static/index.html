@@ -1054,9 +1054,12 @@
       box.className = "";
       box.innerHTML = `
         <div style="display:grid;gap:10px;">
-          <div style="padding:12px 14px;background:var(--surface-muted);border-radius:10px;border:1px solid var(--border);">
-            <div style="font-size:13px;color:var(--text-muted);margin-bottom:3px;">Logged sighting (${esc(zoneLabel(fused.zone))})</div>
-            <div style="font-weight:600;">${esc(fused.log_line)}</div>
+          <div style="padding:12px 14px;background:var(--surface-muted);border-radius:10px;border:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div>
+              <div style="font-size:13px;color:var(--text-muted);margin-bottom:3px;">Logged sighting (${esc(zoneLabel(fused.zone))})</div>
+              <div style="font-weight:600;">${esc(fused.log_line)}</div>
+            </div>
+            <span class="pill-muted">Parser: ${esc(res.parser_used || "keyword_fallback")}</span>
           </div>
           ${alerts.length ? alerts.map(a => `
             <div class="alert-card sev-${esc(a.severity)}">
@@ -1068,7 +1071,9 @@
               ${a.status !== "SUPPRESSED" ? `<div class="alert-action"><strong>What to do:</strong> ${esc(a.recommended_action)}</div>` : ""}
               ${a.history_note ? `<div style="font-size:13px;color:var(--text-muted);">${esc(a.history_note)}</div>` : ""}
             </div>
-          `).join("") : `<div class="empty-state"><strong>No alert raised</strong>This sighting looks normal for the time and location.</div>`}
+          `).join("") : (res.understood === false
+            ? `<div class="empty-state" style="border:1px solid #fcd34d;background:#fffbeb;color:#92400e;"><strong>I did not understand this</strong>No known person, vehicle, smoke/fire, or package was recognized in your text. Try describing who or what was seen and where.</div>`
+            : `<div class="empty-state"><strong>No alert raised</strong>This sighting looks normal for the time and location.</div>`)}
         </div>`;
     }
 

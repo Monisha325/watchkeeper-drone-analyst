@@ -1,0 +1,7 @@
+{
+  "provider": "gemini-3.5-flash-lite",
+  "prompt_version": "try-text-v2",
+  "latency_ms": 1255.1,
+  "raw_text": "{\"objects\": []}",
+  "objects": []
+}

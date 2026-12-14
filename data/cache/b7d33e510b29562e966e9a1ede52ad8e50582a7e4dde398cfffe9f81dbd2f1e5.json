@@ -1,0 +1,18 @@
+{
+  "provider": "gemini-3.5-flash-lite",
+  "prompt_version": "try-text-v2",
+  "latency_ms": 1443.9,
+  "raw_text": "{\n  \"objects\": [\n    {\n      \"object_type\": \"person\",\n      \"color\": \"dark\",\n      \"make_model\": null,\n      \"activity\": \"moving\",\n      \"zone_cue\": \"main_gate\",\n      \"confidence\": 0.9,\n      \"plate\": null\n    }\n  ]\n}",
+  "objects": [
+    {
+      "object_type": "person",
+      "color": "dark",
+      "make_model": null,
+      "activity": "moving",
+      "zone_cue": "main_gate",
+      "confidence": 0.9,
+      "bbox": null,
+      "attributes": {}
+    }
+  ]
+}

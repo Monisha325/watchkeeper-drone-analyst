@@ -1,0 +1,8 @@
+{
+  "provider": "gemini-3.5-flash-lite",
+  "prompt_version": "vision-v1",
+  "crop_box": null,
+  "latency_ms": 2778.5,
+  "raw_text": "{\n  \"objects\": []\n}",
+  "objects": []
+}

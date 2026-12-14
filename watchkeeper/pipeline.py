@@ -9,7 +9,7 @@ from typing import Optional
 from watchkeeper.db import WatchkeeperDB
 from watchkeeper.memory import EntityMemory
 from watchkeeper.rules import DEFAULT_RULES_CONFIG, RuleEngine
-from watchkeeper.schemas import Alert, AlertStatus, FrameInput, FusedFrame, MatchConfidenceLabel, SiteState, TelemetryPoint
+from watchkeeper.schemas import Alert, AlertStatus, FrameInput, FusedFrame, MatchConfidenceLabel, Observation, SiteState, SourceType, TelemetryPoint
 from watchkeeper.telemetry import DEFAULT_PROPERTY_CONFIG, PropertyMap, fuse_frame, sync_telemetry
 from watchkeeper.text_parser import parse_text_frame
 from watchkeeper.verification import apply_second_look, needs_verification
@@ -42,12 +42,13 @@ class WatchkeeperPipeline:
         frame_input: FrameInput,
         telemetry_stream: Optional[list[TelemetryPoint]] = None,
         parser_used: str = "deterministic_text",
+        observation_override: Optional[Observation] = None,
     ) -> tuple[FusedFrame, list[Alert]]:
         out_of_order = self._last_timestamp is not None and frame_input.timestamp < self._last_timestamp
         if not out_of_order:
             self._last_timestamp = frame_input.timestamp
 
-        obs = parse_text_frame(
+        obs = observation_override or parse_text_frame(
             frame_id=frame_input.frame_id,
             timestamp=frame_input.timestamp,
             text=frame_input.text,
@@ -84,9 +85,17 @@ class WatchkeeperPipeline:
             memory_note = match_res.memory_note
             match_label = match_res.match_label
 
+        explicit_dur = frame_input.duration_seconds
+        if (
+            explicit_dur is None
+            and frame_input.source_type == SourceType.TEXT
+            and obs.stated_duration_seconds is not None
+        ):
+            explicit_dur = obs.stated_duration_seconds
+
         alerts = self.rules.evaluate(
             fused,
-            explicit_duration_s=frame_input.duration_seconds,
+            explicit_duration_s=explicit_dur,
             entity_id_override=entity_id_override,
             visit_count_override=visit_count_override,
             history_note=memory_note,

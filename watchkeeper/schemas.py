@@ -63,6 +63,10 @@ class Observation(BaseModel):
     parser_used: str = Field(default="deterministic_text")
     prompt_version: str = Field(default="v1")
     raw_model_output: Optional[str] = None
+    stated_duration_seconds: Optional[float] = Field(
+        default=None,
+        description="Duration extracted from typed text (e.g. 'for 8 minutes'); never populated for video.",
+    )
 
 
 class TelemetryPoint(BaseModel):

@@ -483,3 +483,76 @@ def test_delivery_window_suppresses_daytime_delivery_and_dedup_merges_repeats() 
         assert len(active) == 1 and active[0]["dedup_count"] == 2 and active[0]["frame_ids"] == ["f_d1", "f_d2"]
     finally:
         p.close()
+
+
+def test_stated_duration_text_only_and_ignored_for_video() -> None:
+    """Fix 1: Stated durations ('for 8 minutes', 'half an hour', 'for 45 seconds') apply to TEXT only."""
+    from watchkeeper.schemas import SourceType
+
+    p = WatchkeeperPipeline(db_path=":memory:")
+    try:
+        t_day = datetime(2026, 12, 14, 15, 0, tzinfo=timezone.utc)
+        # 'half an hour' -> 1800s -> triggers R5 LOW
+        _, a_half = p.process_frame(
+            FrameInput(frame_id="f_dur_half", timestamp=t_day, text="Blue sedan waiting at garage for half an hour")
+        )
+        assert len(a_half) == 1 and a_half[0].rule_id == "R5_stationary_vehicle_gate_or_garage"
+
+        # 'for 45 seconds' at night gate -> < 180s -> no alert
+        t_night = datetime(2026, 12, 14, 23, 40, tzinfo=timezone.utc)
+        _, a_45s = p.process_frame(
+            FrameInput(frame_id="f_dur_45", timestamp=t_night, text="Person lingering at main gate for 45 seconds")
+        )
+        assert a_45s == []
+
+        # VIDEO source must ignore stated text duration
+        _, a_vid = p.process_frame(
+            FrameInput(
+                frame_id="f_dur_vid",
+                timestamp=t_day + timedelta(minutes=20),
+                text="Red truck parked at garage for 12 minutes",
+                source_type=SourceType.VIDEO,
+            )
+        )
+        assert a_vid == []
+    finally:
+        p.close()
+
+
+def test_idling_waiting_parked_and_driveway_entrance_for_r5() -> None:
+    """Fix 2: idling, waiting, parked count as stationary and driveway/driveway entrance triggers R5."""
+    t0 = datetime(2026, 12, 14, 14, 10, tzinfo=timezone.utc)
+    p = WatchkeeperPipeline(db_path=":memory:")
+    try:
+        f1, a1 = p.process_frame(
+            FrameInput(frame_id="f_idle_drv", timestamp=t0, text="Black sedan idling near the driveway entrance for 9 minutes")
+        )
+        assert f1.zone == "driveway"
+        assert f1.observation.objects[0].activity == "stationary"
+        assert len(a1) == 1 and a1[0].rule_id == "R5_stationary_vehicle_gate_or_garage" and a1[0].severity == Severity.LOW
+
+        f2, a2 = p.process_frame(
+            FrameInput(frame_id="f_wait_gar", timestamp=t0 + timedelta(minutes=20), text="Silver SUV waiting outside garage for 7 minutes")
+        )
+        assert f2.zone == "garage"
+        assert f2.observation.objects[0].activity == "stationary"
+        assert len(a2) == 1 and a2[0].rule_id == "R5_stationary_vehicle_gate_or_garage"
+    finally:
+        p.close()
+
+
+def test_side_gate_and_back_gate_map_to_gate_not_perimeter() -> None:
+    """Fix 3: side gate and back gate map to main_gate and do NOT falsely fire R4 perimeter alert."""
+    t0 = datetime(2026, 12, 14, 16, 15, tzinfo=timezone.utc)
+    p = WatchkeeperPipeline(db_path=":memory:")
+    try:
+        f_side, a_side = p.process_frame(
+            FrameInput(frame_id="f_side_g", timestamp=t0, text="Visitor knocking near the side gate")
+        )
+        f_back, a_back = p.process_frame(
+            FrameInput(frame_id="f_back_g", timestamp=t0 + timedelta(minutes=10), text="Postman passing by the back gate")
+        )
+        assert f_side.zone == "main_gate" and a_side == []
+        assert f_back.zone == "main_gate" and a_back == []
+    finally:
+        p.close()
