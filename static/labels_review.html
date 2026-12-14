@@ -100,8 +100,13 @@
     }
 
     async function loadReview() {
-      const data = await fetch("/api/video-labels-review").then(r => r.json());
-      canEditTicks = Boolean(data.can_edit);
+      const resp = await fetch("/api/video-labels-review", { cache: "no-store" });
+      if (!resp.ok) {
+        document.getElementById("clip-desc").textContent = `Could not load frames (HTTP ${resp.status}). Refresh to try again.`;
+        return;
+      }
+      const data = await resp.json();
+      canEditTicks = data.can_edit === true;
       document.getElementById("readonly-banner").style.display = canEditTicks ? "none" : "block";
       const clearBtn = document.getElementById("clear-ticks-btn");
       if (clearBtn) clearBtn.style.display = canEditTicks ? "inline-block" : "none";

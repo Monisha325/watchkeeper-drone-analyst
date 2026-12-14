@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import time
@@ -10,8 +11,9 @@ from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal, Optional
+from urllib.parse import urlsplit
 
-from fastapi import FastAPI, Header, HTTPException, Query, Request
+from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -429,24 +431,67 @@ def _compute_human_metrics(ticks: dict[str, dict[str, Any]], total_frames: int) 
     }
 
 
+def _is_loopback_host(raw_ip: str) -> bool:
+    s = (raw_ip or "").strip().lower()
+    if not s:
+        return False
+    s = s.strip("[]").split("%")[0]
+    if s in {"localhost", "testclient", "testserver"}:
+        return True
+    try:
+        addr = ipaddress.ip_address(s)
+        if getattr(addr, "ipv4_mapped", None) is not None:
+            addr = addr.ipv4_mapped
+        return addr.is_loopback
+    except ValueError:
+        return False
+
+
+def _forwarding_has_non_loopback(request: Request) -> bool:
+    xff = request.headers.get("x-forwarded-for")
+    if xff:
+        for part in xff.split(","):
+            if not _is_loopback_host(part):
+                return True
+    xri = request.headers.get("x-real-ip")
+    if xri and not _is_loopback_host(xri):
+        return True
+    fwd = request.headers.get("forwarded")
+    if fwd:
+        # e.g. Forwarded: for=203.0.113.10;proto=https
+        found_any = False
+        for token in fwd.split(";"):
+            t = token.strip()
+            if t.lower().startswith("for="):
+                found_any = True
+                val = t[4:].strip().strip('"')
+                if ":" in val and not val.startswith("["):
+                    val = val.split(":")[0]
+                if not _is_loopback_host(val):
+                    return True
+        if not found_any:
+            return True
+    return False
+
+
 def _is_local_tick_editor(request: Request) -> bool:
     """Allow saving/clearing accuracy ticks only from localhost on the owner's machine (public site is read-only)."""
     if os.environ.get("RENDER") or os.environ.get("WATCHKEEPER_READONLY_TICKS") == "1":
         return False
-    for hdr in ("x-forwarded-for", "forwarded", "x-real-ip"):
-        if request.headers.get(hdr):
-            return False
+    if _forwarding_has_non_loopback(request):
+        return False
     raw_host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").strip().lower()
     if raw_host:
-        hostname = "::1" if raw_host.startswith("[::1]") else raw_host.split(":")[0]
-        if hostname not in {"127.0.0.1", "localhost", "::1", "testserver"}:
+        parsed_host = urlsplit(f"//{raw_host}").hostname or raw_host
+        if not _is_loopback_host(parsed_host):
             return False
     client_host = (request.client.host if request.client else "").lower()
-    return client_host in {"127.0.0.1", "::1", "localhost", "testclient"}
+    return _is_loopback_host(client_host)
 
 
 @app.get("/api/video-labels-review")
-def get_video_labels_review(request: Request) -> dict[str, Any]:
+def get_video_labels_review(request: Request, response: Response) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
     db = _get_seed_db("video")
     try:
         frames = db.get_frames()

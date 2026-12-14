@@ -16,7 +16,7 @@
       "Person"
     ],
     "verdict": "right",
-    "missed_count": 0,
+    "missed_count": 1,
     "invented_count": 0
   },
   "pf_003": {
@@ -26,7 +26,7 @@
       "Person"
     ],
     "verdict": "right",
-    "missed_count": 0,
+    "missed_count": 1,
     "invented_count": 0
   },
   "pf_004": {

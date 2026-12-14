@@ -269,28 +269,52 @@ def test_try_unrecognized_input_says_i_did_not_understand() -> None:
 
 def test_public_ticks_endpoint_is_readonly_when_remote_or_render(tmp_path, monkeypatch) -> None:
     """Accuracy ticks can only be edited on localhost; public/Render requests get can_edit=False and HTTP 403."""
+    from types import SimpleNamespace
     import watchkeeper.api as api_mod
 
     ticks_file = tmp_path / "ticks_ro.json"
     monkeypatch.setattr(api_mod, "TICKS_PATH", ticks_file)
     client = TestClient(app)
 
-    # Local request allows editing
-    r_local = client.get("/api/video-labels-review")
-    assert r_local.status_code == 200
-    assert r_local.json()["can_edit"] is True
+    # Local Windows loopback hosts & IPv6-mapped IPv4 (::ffff:127.0.0.1) allow editing
+    for local_host in ("127.0.0.1:8000", "localhost:8000", "[::1]:8000"):
+        r_local = client.get("/api/video-labels-review", headers={"Host": local_host})
+        assert r_local.status_code == 200
+        assert r_local.json()["can_edit"] is True
+        assert r_local.headers.get("cache-control") == "no-store"
 
-    # Proxied public request (X-Forwarded-For) -> read-only
-    r_fwd = client.get("/api/video-labels-review", headers={"X-Forwarded-For": "203.0.113.10"})
-    assert r_fwd.status_code == 200
-    assert r_fwd.json()["can_edit"] is False
-
-    r_post_fwd = client.post(
-        "/api/video-review/ticks",
-        headers={"X-Forwarded-For": "203.0.113.10"},
-        json={"frame_id": "pf_001", "really_there": ["Car"], "verdict": "right"},
+    # Simulated dual-stack Windows uvicorn socket peer "::ffff:127.0.0.1" + local proxy loopback header -> True
+    fake_dualstack_local = SimpleNamespace(
+        headers={"host": "127.0.0.1:8000", "x-forwarded-for": "127.0.0.1"},
+        client=SimpleNamespace(host="::ffff:127.0.0.1"),
     )
-    assert r_post_fwd.status_code == 403
+    assert api_mod._is_local_tick_editor(fake_dualstack_local) is True
+
+    # Remote socket peer (LAN/WAN or IPv4-mapped public IP) -> False
+    fake_remote_peer = SimpleNamespace(
+        headers={"host": "127.0.0.1:8000"},
+        client=SimpleNamespace(host="::ffff:203.0.113.10"),
+    )
+    assert api_mod._is_local_tick_editor(fake_remote_peer) is False
+
+    # Proxied public request (X-Forwarded-For / Forwarded) -> read-only & HTTP 403
+    for hdrs in (
+        {"X-Forwarded-For": "203.0.113.10"},
+        {"X-Forwarded-For": "127.0.0.1, 203.0.113.10"},
+        {"Forwarded": "for=198.51.100.5;proto=https"},
+        {"X-Real-IP": "198.51.100.5"},
+    ):
+        r_fwd = client.get("/api/video-labels-review", headers=hdrs)
+        assert r_fwd.status_code == 200
+        assert r_fwd.json()["can_edit"] is False
+        assert (
+            client.post(
+                "/api/video-review/ticks",
+                headers=hdrs,
+                json={"frame_id": "pf_001", "really_there": ["Car"], "verdict": "right"},
+            ).status_code
+            == 403
+        )
 
     r_del_fwd = client.delete("/api/video-review/ticks", headers={"Host": "watchkeeper.onrender.com"})
     assert r_del_fwd.status_code == 403
