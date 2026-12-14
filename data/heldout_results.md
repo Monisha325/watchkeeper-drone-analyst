@@ -1,0 +1,13 @@
+# Held-Out Evaluation Results (Phase 2)
+
+> **Evaluation integrity:** None of these 5 sentences were used to write or tune the rules, parser, or config. No code, rules, parser, or config files were modified before or after running this test. Each sentence was fed verbatim (without the expected label) to `POST /api/try/frame` using a fresh isolated session and its stated timestamp (`telemetry=None`, `duration_seconds=None`).
+
+**Score:** **3 / 5 passed (60%)** — **2 real failures (`H2`, `H3`)**
+
+| ID | Input Sentence (Verbatim) & Time | What App Understood (Object, Place, Activity, Duration) | Expected | Actual | Result | Why |
+|---|---|---|---|---|---|---|
+| **H1** | `"At 7:15 am, a neighbour's cat jumps onto the porch wall, sits for a moment, and hops down."` (`07:15Z`) | Object: `none` (`[]`)<br>Place: `unknown`<br>Activity: `—`<br>Duration: `none (0s)` | No alert | No alert | **PASS** | Outcome matches, though `"cat"` and `"porch wall"` are unknown to the keyword parser (`objects=[]`, logged as `"No objects spotted at unknown zone, 07:15."`). |
+| **H2** | `"At 1:40 pm, an unmarked white cargo van idles near the driveway entrance for 8 minutes with no one stepping out."` (`13:40Z`) | Object: `white van`<br>Place: `driveway`<br>Activity: `spotted`<br>Duration: `none (0s)` | Low | No alert | **FAIL** | Three gaps exposed: (1) parser does not extract `"for 8 minutes"` into duration; (2) `"idles"` is not mapped to `"stationary"`; (3) `"driveway entrance"` mapped to `driveway`, and `R5` only watches `main_gate` and `garage`. |
+| **H3** | `"At 9:30 pm, someone in a dark hoodie tries the side gate latch once, pauses, and walks back toward the road."` (`21:30Z`) | Object: `person`<br>Place: `main_gate`<br>Activity: `spotted`<br>Duration: `none (0s)` | Medium | No alert | **FAIL** | Three gaps exposed: (1) `21:30` is outside the `22:00–05:00` night window; (2) no rule exists for tampering actions (`"tries the ... latch"`); (3) single-frame gate sightings do not trigger `R1` (`>= 3 min` dwell required). |
+| **H4** | `"At 2:10 am, a person climbs over the back garden fence carrying a flashlight."` (`02:10Z`) | Object: `person`<br>Place: `perimeter`<br>Activity: `spotted`<br>Duration: `none (0s)` | High | High (`R4_person_perimeter_or_restricted`) | **PASS** | `"person"` + `"fence"` (`perimeter`) matched `R4_person_perimeter_or_restricted` (`HIGH`), even though `"climbs over"` and `"flashlight"` were not parsed. |
+| **H5** | `"At 3:45 pm, thick grey smoke begins pouring out from under the garage eaves."` (`15:45Z`) | Object: `smoke`<br>Place: `garage`<br>Activity: `rising`<br>Duration: `none (0s)` | Critical | Critical (`R6_smoke_or_fire`) | **PASS** | `"smoke"` + `"garage"` triggered `R6_smoke_or_fire` (`CRITICAL`, immediate). |
