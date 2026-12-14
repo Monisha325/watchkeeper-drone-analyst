@@ -29,3 +29,9 @@
 - **Alternatives Considered:** Unbounded dwell accumulation across visits; substring `LIKE` matching on JSON arrays.
 - **Why:** Caught two real bugs during Phase 1 testing: (a) a returning vehicle seen 3.5 hours later (`11:00` then `14:30`) falsely accumulated `12,600s` dwell and triggered `R5_stationary_vehicle_gate_or_garage` alongside `R3_repeat_unknown_vehicle_same_day`; (b) `LIKE '%f1%'` would collide with `f10` or `f100`.
 - **What Failed / Trade-offs:** Initial `test_r3_repeat_unknown_vehicle_same_day` failed (`2 == 1` alerts) before adding the gap reset; fixed and verified with 14/14 passing tests.
+
+## D006 — Review Fixes: No Activity-Based Dwell Wipe & Plate-Verified Resident Suppression (Phase 1)
+- **Decision:** (1) Remove `activity == "entering"` from the dwell reset condition in `RuleEngine`; only reset dwell when `gap > 600s` since last sighting in that zone. (2) Require license plate (or explicit `resident_verified`) match in `_match_resident_vehicle` before suppressing alerts; color + make/model matches without a matching plate remain `OPEN` with an explanatory `history_note`.
+- **Alternatives Considered:** Resetting dwell on any `"entering"` caption; suppressing resident vehicles on `(color, make_model)` alone.
+- **Why:** (1) A noisy `"entering"` caption on a person already lingering at the gate wiped active dwell and hid real loitering. (2) Suppressing by color+model alone silently suppressed an unknown night vehicle sharing the same appearance (e.g., another Silver Honda Accord).
+- **What Failed / Trade-offs:** Any hard `> 600s` gap reset can still hide real loitering if frames at a zone arrive >10 min apart without intermediate sightings; mitigated in Phase 3 by sampling at fixed low intervals and keeping dedup heartbeats, and explicitly tested/documented in `test_sparse_frames_gap_over_600s_resets_dwell`.

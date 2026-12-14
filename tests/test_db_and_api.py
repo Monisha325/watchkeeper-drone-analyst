@@ -51,19 +51,30 @@ def test_api_health_seed_and_isolated_try_sessions() -> None:
     assert len(r_truck.json()) >= 1
 
     # Two isolated Try-it sessions should not leak alerts into each other
-    r_a = client.post(
+    r_a0 = client.post(
+        "/api/try/frame",
+        headers={"X-Session-Id": "sess_a"},
+        json={
+            "text": "Person spotted at main gate",
+            "zone": "main_gate",
+            "timestamp": "2026-12-14T00:00:00Z",
+        },
+    )
+    assert r_a0.status_code == 200
+    assert len(r_a0.json()["alerts_raised"]) == 0
+
+    r_a1 = client.post(
         "/api/try/frame",
         headers={"X-Session-Id": "sess_a"},
         json={
             "text": "Person loitering at main gate",
             "zone": "main_gate",
-            "timestamp": "2026-12-14T00:01:00Z",
-            "duration_seconds": 95,
+            "timestamp": "2026-12-14T00:01:05Z",
         },
     )
-    assert r_a.status_code == 200
-    assert len(r_a.json()["alerts_raised"]) == 1
-    assert r_a.json()["alerts_raised"][0]["summary"] == "Person loitering at main gate, 00:01."
+    assert r_a1.status_code == 200
+    assert len(r_a1.json()["alerts_raised"]) == 1
+    assert r_a1.json()["alerts_raised"][0]["summary"] == "Person loitering at main gate, 00:01."
 
     r_b = client.post(
         "/api/try/frame",

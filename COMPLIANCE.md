@@ -6,15 +6,15 @@ Statuses: `not started` | `done` | `verified` (counts only when visible proof ex
 |---|---|---|---|
 | 1 | **Feature spec** (Phase 0: value to property owner + 2–3 key requirements) | done | `FEATURE_SPEC.md` in repo; summarized in Report & Phase 0 sign-off. |
 | 2 | **Architecture diagram** (pipeline, storage, alerting + AI sanity check & logged changes) | done | Mermaid diagram + sanity-check log in `PLAN.md` & `DECISIONS.md` (to be updated after implementation). |
-| 3 | **Prototype: text frames + simulated telemetry + rules** | verified | Phase 1: 14/14 `pytest` tests pass; local `/api/summary`, `/api/events`, `/api/alerts`, `/api/try/frame` probed live. |
+| 3 | **Prototype: text frames + simulated telemetry + rules** | verified | Phase 1: 21/21 `pytest` tests pass; `scripts/smoke_test.py` passed against local `uvicorn` (`/health`, `/api/summary`, `/api/events`, `/api/try/frame`, `/api/try/reset`). |
 | 4 | **Prototype: real video analysis** | not started | Phase 3: Cached VLM observations on licensed clip visible in Replay on live URL. |
 | 5 | **Entity memory & site state** | not started | Phase 2: `"2nd entry today"` / `"possibly the same"` visible in UI & ablation script output (`site_state` foundation built in Phase 1). |
 | 6 | **Verification step ("second look")** | not started | Phase 2/3: Evidence drawer shows drone command + follow-up frame (`simulated` tag on text). |
 | 7 | **At least one AI-generated component** (record component, prompt, human edits) | done | `AI_USAGE.md` logs Phase 0 & Phase 1 components and reviews. |
 | 8 | **Log wording** (`"Blue Ford F150 spotted at garage, 12:00."`) | verified | `test_truck_logged_correctly` passed + returned by `/api/events?q=show%20all%20truck%20events`. |
-| 9 | **Alert wording** (`"Person loitering at main gate, 00:01."`) | verified | `test_alert_raised_at_midnight` passed + `/api/try/frame` verified. |
+| 9 | **Alert wording** (`"Person loitering at main gate, 00:01."`) | verified | `test_r1_just_above_threshold_fires_midnight_alert` (00:00:00 + 00:01:01) & `scripts/smoke_test.py` passed. |
 | 10 | **Index** (SQLite FTS5 queryable by time & object, e.g. `"show all truck events"`) | verified | `test_sqlite_fts5_show_all_truck_events` passed + live `/api/events?q=show%20all%20truck%20events` returned 2 truck frames. |
-| 11 | **Tests** (`"truck logged correctly"`, `"alert raised at midnight"`, changed inputs, emergencies, Try-it parsers) | done | Phase 1: 14/14 `pytest` tests passing; Phase 2–4 will add entity matching, verification, VLM, and Q&A tests. |
+| 11 | **Tests** (`"truck logged correctly"`, `"alert raised at midnight"`, changed inputs, emergencies, Try-it parsers) | done | Phase 1: 21/21 `pytest` tests passing (covers R1–R7 positive/negative, dwell boundaries, plate matching); Phase 2–4 adds entity matching, verification, VLM, Q&A tests. |
 | 12 | **Dashboard** (Replay + 2D map, Alert evidence, Search, Ask, Try-it, Eval table, 1-sentence summary in <10s) | not started | Phase 1 skeleton HTML at `static/index.html`; full React dashboard in Phase 4. |
 | 13 | **Follow-up Q&A** (typed DB queries, frame citations, `"What objects were in the video?"`) | not started | Phase 4: Ask tab on live dashboard + `pytest` Q&A tests. |
 | 14 | **Evaluation** (~15 pre-approved scenarios, held-out set, baseline/+memory/+verification, 20-frame VLM comparison) | not started | Phase 2/3/5: Evaluation script output + Dashboard Evaluation tab + Report table. |

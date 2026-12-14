@@ -76,16 +76,34 @@ class RuleEngine:
             parts.append(obj.object_type)
         return " ".join(parts)
 
-    def _match_resident_vehicle(self, obj: DetectedObject) -> Optional[dict[str, Any]]:
+    def _match_resident_vehicle(self, obj: DetectedObject) -> tuple[Optional[dict[str, Any]], Optional[str]]:
+        """Match resident vehicle strictly by plate/verified ID, never silently by color+model alone."""
         if not self._is_vehicle(obj):
-            return None
+            return None, None
+        obs_plate = str(obj.attributes.get("plate", "")).upper()
+        verified = bool(obj.attributes.get("resident_verified", False))
+        partial_note: Optional[str] = None
+
         for res in self.known.get("resident_vehicles", []):
-            type_ok = res.get("object_type", "").lower() == obj.object_type.lower() or res.get("object_type", "").lower() == "car" and obj.object_type.lower() in {"car", "suv"}
+            type_ok = (
+                res.get("object_type", "").lower() == obj.object_type.lower()
+                or (res.get("object_type", "").lower() == "car" and obj.object_type.lower() in {"car", "suv"})
+            )
             color_ok = not res.get("color") or (obj.color or "").lower() == res["color"].lower()
             mm_ok = not res.get("make_model") or (obj.make_model or "").lower() == res["make_model"].lower()
             if type_ok and color_ok and mm_ok:
-                return res
-        return None
+                res_plate = str(res.get("plate", "")).upper()
+                if (res_plate and obs_plate == res_plate) or verified:
+                    return res, None
+                if obs_plate:
+                    partial_note = (
+                        f"Looks like {res['label']} (color/model match) but plate {obs_plate} != {res_plate}; NOT suppressed."
+                    )
+                else:
+                    partial_note = (
+                        f"Looks like {res['label']} (color/model match) but plate is missing/unverified; NOT suppressed."
+                    )
+        return None, partial_note
 
     def _match_delivery_window(self, frame: FusedFrame, obj: DetectedObject) -> Optional[dict[str, Any]]:
         raw = (frame.observation.raw_text or "").lower()
@@ -151,20 +169,20 @@ class RuleEngine:
         severity: Severity,
         frame: FusedFrame,
         obj: DetectedObject,
-    ) -> tuple[Severity, Optional[str]]:
-        resident = self._match_resident_vehicle(obj)
+    ) -> tuple[Severity, Optional[str], Optional[str]]:
+        resident, partial_note = self._match_resident_vehicle(obj)
         if resident and rule_id in resident.get("suppress_rules", []):
-            return severity, f"Suppressed: matched known resident '{resident['label']}'"
+            return severity, f"Suppressed: matched known resident '{resident['label']}' (plate {resident.get('plate')})", None
 
         delivery = self._match_delivery_window(frame, obj)
         if delivery:
             if rule_id in delivery.get("suppress_rules", []):
-                return severity, f"Suppressed: within {delivery['label']} ({delivery['start_hour']:02d}:00-{delivery['end_hour']:02d}:00)"
+                return severity, f"Suppressed: within {delivery['label']} ({delivery['start_hour']:02d}:00-{delivery['end_hour']:02d}:00)", None
             downgrades = delivery.get("downgrade_rules", {})
             if rule_id in downgrades:
-                return Severity(downgrades[rule_id]), None
+                return Severity(downgrades[rule_id]), None, None
 
-        return severity, None
+        return severity, None, partial_note
 
     def evaluate(
         self,
@@ -213,12 +231,12 @@ class RuleEngine:
             subj = self._subject_key(obj)
             dwell_key = (subj, frame.zone)
 
-            # Track dwell / stationary time by event timestamp; reset on new visit (>600s gap or entering)
+            # Track dwell / stationary time by event timestamp; reset only on gap > 600s
+            # (Do NOT reset on noisy activity changes like "entering" while still in the same zone.)
             prev_seen = self._last_seen_in_zone.get(dwell_key)
             if (
                 dwell_key not in self._dwell_start
                 or frame.timestamp < self._dwell_start[dwell_key]
-                or obj.activity == "entering"
                 or (prev_seen is not None and (frame.timestamp - prev_seen).total_seconds() > 600)
             ):
                 self._dwell_start[dwell_key] = frame.timestamp
@@ -251,13 +269,11 @@ class RuleEngine:
                 and obj.object_type.lower() == "person"
                 and frame.zone == r1.get("zone", "main_gate")
                 and self.is_night(frame.timestamp)
-                and obj.activity in {"lingering", "stationary", "present"}
+                and obj.activity in {"lingering", "stationary", "present", "spotted", "entering"}
             ):
                 min_linger = float(r1.get("min_linger_seconds", 60))
-                if effective_duration > min_linger or (
-                    explicit_duration_s is None and obj.activity == "lingering" and min_linger <= 0
-                ):
-                    sev, sup = self._apply_known_overrides("R1_night_gate_loitering", Severity(r1.get("severity", "HIGH")), frame, obj)
+                if effective_duration > min_linger:
+                    sev, sup, note = self._apply_known_overrides("R1_night_gate_loitering", Severity(r1.get("severity", "HIGH")), frame, obj)
                     alert, _ = self._emit_or_dedup(
                         rule_id="R1_night_gate_loitering",
                         title="Night Gate Loitering",
@@ -267,7 +283,7 @@ class RuleEngine:
                         subject_key=subj,
                         entity_id=entity_id_override,
                         recommended_action=r1.get("recommended_action", ""),
-                        history_note=history_note or f"Dwell duration {effective_duration:.0f}s > {min_linger:.0f}s.",
+                        history_note=history_note or note or f"Dwell duration {effective_duration:.0f}s > {min_linger:.0f}s.",
                         suppressed_reason=sup,
                     )
                     results.append(alert)
@@ -279,7 +295,7 @@ class RuleEngine:
                 and obj.object_type.lower() == "person"
                 and frame.zone in r4.get("zones", ["perimeter", "restricted_zone"])
             ):
-                sev, sup = self._apply_known_overrides("R4_person_perimeter_or_restricted", Severity(r4.get("severity", "HIGH")), frame, obj)
+                sev, sup, note = self._apply_known_overrides("R4_person_perimeter_or_restricted", Severity(r4.get("severity", "HIGH")), frame, obj)
                 alert, _ = self._emit_or_dedup(
                     rule_id="R4_person_perimeter_or_restricted",
                     title="Person in Restricted/Perimeter Zone",
@@ -289,7 +305,7 @@ class RuleEngine:
                     subject_key=subj,
                     entity_id=entity_id_override,
                     recommended_action=r4.get("recommended_action", ""),
-                    history_note=history_note,
+                    history_note=history_note or note or "",
                     suppressed_reason=sup,
                 )
                 results.append(alert)
@@ -303,7 +319,7 @@ class RuleEngine:
                     and self.property_map.is_inside_property(frame.zone)
                     and self.is_night(frame.timestamp)
                 ):
-                    sev, sup = self._apply_known_overrides("R2_night_unknown_vehicle_inside", Severity(r2.get("severity", "HIGH")), frame, obj)
+                    sev, sup, note = self._apply_known_overrides("R2_night_unknown_vehicle_inside", Severity(r2.get("severity", "HIGH")), frame, obj)
                     desc = self._format_subject_prose(obj)
                     alert, _ = self._emit_or_dedup(
                         rule_id="R2_night_unknown_vehicle_inside",
@@ -314,7 +330,7 @@ class RuleEngine:
                         subject_key=subj,
                         entity_id=entity_id_override,
                         recommended_action=r2.get("recommended_action", ""),
-                        history_note=history_note,
+                        history_note=history_note or note or "",
                         suppressed_reason=sup,
                     )
                     results.append(alert)
@@ -334,7 +350,7 @@ class RuleEngine:
                         visit_count = len(visits)
 
                     if visit_count >= int(r3.get("min_entries_per_day", 2)):
-                        sev, sup = self._apply_known_overrides("R3_repeat_unknown_vehicle_same_day", Severity(r3.get("severity", "MEDIUM")), frame, obj)
+                        sev, sup, note = self._apply_known_overrides("R3_repeat_unknown_vehicle_same_day", Severity(r3.get("severity", "MEDIUM")), frame, obj)
                         desc = self._format_subject_prose(obj)
                         alert, _ = self._emit_or_dedup(
                             rule_id="R3_repeat_unknown_vehicle_same_day",
@@ -345,7 +361,7 @@ class RuleEngine:
                             subject_key=subj,
                             entity_id=entity_id_override,
                             recommended_action=r3.get("recommended_action", ""),
-                            history_note=history_note or f"Visit #{visit_count} today.",
+                            history_note=history_note or note or f"Visit #{visit_count} today.",
                             suppressed_reason=sup,
                         )
                         results.append(alert)
@@ -359,7 +375,7 @@ class RuleEngine:
                 ):
                     min_stat = float(r5.get("min_stationary_seconds", 300))
                     if effective_duration > min_stat:
-                        sev, sup = self._apply_known_overrides("R5_stationary_vehicle_gate_or_garage", Severity(r5.get("severity", "LOW")), frame, obj)
+                        sev, sup, note = self._apply_known_overrides("R5_stationary_vehicle_gate_or_garage", Severity(r5.get("severity", "LOW")), frame, obj)
                         desc = self._format_subject_prose(obj)
                         alert, _ = self._emit_or_dedup(
                             rule_id="R5_stationary_vehicle_gate_or_garage",
@@ -370,7 +386,7 @@ class RuleEngine:
                             subject_key=subj,
                             entity_id=entity_id_override,
                             recommended_action=r5.get("recommended_action", ""),
-                            history_note=history_note or f"Stationary for {effective_duration:.0f}s (> {min_stat:.0f}s).",
+                            history_note=history_note or note or f"Stationary for {effective_duration:.0f}s (> {min_stat:.0f}s).",
                             suppressed_reason=sup,
                         )
                         results.append(alert)

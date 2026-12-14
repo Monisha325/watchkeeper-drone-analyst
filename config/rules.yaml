@@ -71,6 +71,7 @@ known_entities:
       object_type: "car"
       color: "silver"
       make_model: "Honda Accord"
+      plate: "OAK-104"
       suppress_rules:
         - "R2_night_unknown_vehicle_inside"
         - "R3_repeat_unknown_vehicle_same_day"
@@ -80,6 +81,7 @@ known_entities:
       object_type: "car"
       color: "white"
       make_model: "Toyota RAV4"
+      plate: "OAK-208"
       suppress_rules:
         - "R2_night_unknown_vehicle_inside"
         - "R3_repeat_unknown_vehicle_same_day"

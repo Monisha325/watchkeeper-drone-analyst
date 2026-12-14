@@ -45,6 +45,7 @@ ACTIVITY_MAP: list[tuple[str, str]] = [
 ]
 
 CONFIDENCE_RE = re.compile(r"\[conf(?:idence)?\s*[:=]\s*(0?\.\d+|1\.0|1)\]", re.IGNORECASE)
+PLATE_RE = re.compile(r"(?:\[plate\s*[:=]\s*|\bplate\s+)([A-Z0-9]{2,4}-?[A-Z0-9]{2,5})\]?", re.IGNORECASE)
 
 
 def _normalize_object_type(token: str) -> str:
@@ -86,6 +87,13 @@ def _extract_confidence(text: str) -> float:
     return 0.92
 
 
+def _extract_plate(text: str) -> Optional[str]:
+    m = PLATE_RE.search(text)
+    if m:
+        return m.group(1).upper()
+    return None
+
+
 def parse_text_frame(
     frame_id: str,
     timestamp: datetime,
@@ -111,6 +119,7 @@ def parse_text_frame(
     zone_cue = _extract_zone_cue(cleaned)
     activity = _extract_activity(cleaned)
     confidence = _extract_confidence(cleaned)
+    plate = _extract_plate(cleaned)
 
     objects: list[DetectedObject] = []
 
@@ -157,6 +166,8 @@ def parse_text_frame(
         attrs: dict[str, str] = {}
         if any(k in lower for k in ("delivery", "courier", "parcel", "package")):
             attrs["role"] = "delivery"
+        if plate:
+            attrs["plate"] = plate
         objects.append(
             DetectedObject(
                 object_type=vehicle_token,

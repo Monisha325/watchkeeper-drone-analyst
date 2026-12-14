@@ -20,17 +20,23 @@ def build_seed_database(db_path: Path = SEED_DB_PATH) -> Path:
     try:
         base_day = datetime(2026, 12, 14, 0, 0, tzinfo=timezone.utc)
         sample_frames = [
+            # Multi-frame dwell: 00:00:00 -> 00:01:05 (65s > 60s threshold) triggers R1 at 00:01
             FrameInput(
-                frame_id="f001",
-                timestamp=base_day.replace(hour=0, minute=1),
+                frame_id="f001a",
+                timestamp=base_day.replace(hour=0, minute=0, second=0),
+                text="Person spotted at main gate",
+                telemetry=TelemetryPoint(timestamp=base_day.replace(hour=0, minute=0, second=0), x=50, y=10, altitude_m=24, battery_pct=89),
+            ),
+            FrameInput(
+                frame_id="f001b",
+                timestamp=base_day.replace(hour=0, minute=1, second=5),
                 text="Person loitering at main gate",
-                duration_seconds=95,
-                telemetry=TelemetryPoint(timestamp=base_day.replace(hour=0, minute=1), x=50, y=10, altitude_m=24, battery_pct=88),
+                telemetry=TelemetryPoint(timestamp=base_day.replace(hour=0, minute=1, second=5), x=50, y=10, altitude_m=24, battery_pct=88),
             ),
             FrameInput(
                 frame_id="f002",
                 timestamp=base_day.replace(hour=1, minute=15),
-                text="Silver Honda Accord spotted at driveway",
+                text="Silver Honda Accord plate OAK-104 spotted at driveway",
                 telemetry=TelemetryPoint(timestamp=base_day.replace(hour=1, minute=15), x=50, y=35, altitude_m=26, battery_pct=84),
             ),
             FrameInput(
