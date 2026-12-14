@@ -9,7 +9,7 @@ import uuid
 from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -26,8 +26,11 @@ from watchkeeper.telemetry import PropertyMap
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_SEED_DB = BASE_DIR / "data" / "seed.db"
+DEFAULT_VIDEO_DB = BASE_DIR / "data" / "video_seed.db"
 STATIC_DIR = BASE_DIR / "static"
 VIDEO_FRAMES_DIR = BASE_DIR / "data" / "video_frames"
+
+DatasetName = Literal["simulated", "video"]
 
 # Public "Try it" rate limiting & session cap to protect API quota and free-tier RAM
 TRY_RATE_LIMIT_MAX_REQUESTS = 10
@@ -67,12 +70,24 @@ def _enforce_try_rate_limit(client_key: str) -> None:
     bucket.append(now)
 
 
-def _get_seed_db() -> WatchkeeperDB:
+def _dataset_label(dataset: DatasetName) -> str:
+    return "Real drone video" if dataset == "video" else "Simulated patrol day"
+
+
+def _get_seed_db(dataset: DatasetName = "simulated") -> WatchkeeperDB:
+    if dataset == "video":
+        db_path = Path(os.environ.get("WATCHKEEPER_VIDEO_DB_PATH", str(DEFAULT_VIDEO_DB)))
+        if not db_path.exists():
+            from scripts.build_seed import build_video_database
+
+            build_video_database(db_path)
+        return WatchkeeperDB(db_path)
+
     db_path = Path(os.environ.get("WATCHKEEPER_DB_PATH", str(DEFAULT_SEED_DB)))
     if not db_path.exists():
-        from scripts.build_seed import build_seed_database
+        from scripts.build_seed import build_simulated_patrol_database
 
-        build_seed_database(db_path)
+        build_simulated_patrol_database(db_path)
     return WatchkeeperDB(db_path)
 
 
@@ -99,6 +114,7 @@ class TryFrameRequest(BaseModel):
 
 class AskRequest(BaseModel):
     question: str
+    dataset: DatasetName = "simulated"
 
 
 ZONE_CENTROIDS = {
@@ -113,18 +129,23 @@ ZONE_CENTROIDS = {
 
 @app.get("/health")
 def health() -> dict[str, Any]:
-    db = _get_seed_db()
+    db = _get_seed_db("simulated")
+    vdb = _get_seed_db("video")
     try:
         frames_count = len(db.get_frames())
         alerts_count = len(db.get_alerts())
+        video_frames_count = len(vdb.get_frames())
     finally:
         db.close()
+        vdb.close()
     return {
         "status": "ok",
         "version": __version__,
         "seed_loaded": frames_count > 0,
         "frames": frames_count,
         "alerts": alerts_count,
+        "video_loaded": video_frames_count > 0,
+        "video_frames": video_frames_count,
     }
 
 
@@ -186,17 +207,23 @@ def get_property() -> dict[str, Any]:
 
 
 @app.get("/api/summary")
-def get_summary() -> dict[str, Any]:
-    db = _get_seed_db()
+def get_summary(dataset: DatasetName = Query(default="simulated")) -> dict[str, Any]:
+    db = _get_seed_db(dataset)
     try:
         frames = db.get_frames()
         alerts = db.get_alerts(include_suppressed=False)
         suppressed = [a for a in db.get_alerts(include_suppressed=True) if a["status"] == "SUPPRESSED"]
         state = db.get_site_state()
-        headline, summary = _build_plain_summary(alerts, suppressed, frames)
+        headline, fallback_summary = _build_plain_summary(alerts, suppressed, frames)
+        ai_summary = db.get_meta("ai_summary")
         return {
+            "dataset": dataset,
+            "dataset_label": _dataset_label(dataset),
+            "is_simulated": dataset == "simulated",
             "headline": headline,
-            "summary": summary,
+            "summary": ai_summary or fallback_summary,
+            "summary_provider": db.get_meta("ai_summary_provider") or "deterministic_fallback",
+            "clip_title": db.get_meta("clip_title") or _dataset_label(dataset),
             "site_state": state.model_dump(mode="json"),
             "active_alerts": len(alerts),
             "suppressed_alerts": len(suppressed),
@@ -211,7 +238,9 @@ def ask_question(payload: AskRequest) -> dict[str, Any]:
     if not q:
         raise HTTPException(status_code=400, detail="Question cannot be empty.")
 
-    db = _get_seed_db()
+    ds = payload.dataset
+    ds_label = _dataset_label(ds)
+    db = _get_seed_db(ds)
     try:
         q_low = q.lower()
         frames = db.get_frames()
@@ -222,18 +251,35 @@ def ask_question(payload: AskRequest) -> dict[str, Any]:
                     label = " ".join(p for p in [obj.get("color"), obj.get("make_model") or obj.get("object_type")] if p)
                     seen.setdefault(label, []).append(f["frame_id"])
             if not seen:
-                return {"answer": "No objects were detected in the recorded patrol.", "citations": []}
+                return {
+                    "dataset": ds,
+                    "dataset_label": ds_label,
+                    "answer": f"[{ds_label}] No objects were detected in the recorded patrol.",
+                    "citations": [],
+                }
             desc = ", ".join(f"{label} ({len(fids)} sighting{'s' if len(fids) > 1 else ''})" for label, fids in seen.items())
             cits = [{"frame_id": f["frame_id"], "timestamp": f["timestamp"], "log_line": f["log_line"]} for f in frames if f.get("objects")]
-            return {"answer": f"Observed across the patrol: {desc}.", "citations": cits}
+            return {
+                "dataset": ds,
+                "dataset_label": ds_label,
+                "answer": f"[{ds_label}] Observed across this patrol: {desc}.",
+                "citations": cits,
+            }
 
         matches = db.query_events(q=q)
         if not matches:
-            return {"answer": "No matching evidence found in the patrol records.", "citations": []}
+            return {
+                "dataset": ds,
+                "dataset_label": ds_label,
+                "answer": f"[{ds_label}] No matching evidence found in {ds_label.lower()}.",
+                "citations": [],
+            }
         lines = [f"{m['log_line']}" for m in matches[:4]]
         cits = [{"frame_id": m["frame_id"], "timestamp": m["timestamp"], "log_line": m["log_line"]} for m in matches]
         return {
-            "answer": f"Found {len(matches)} matching patrol event(s): " + " ".join(lines),
+            "dataset": ds,
+            "dataset_label": ds_label,
+            "answer": f"[{ds_label}] Found {len(matches)} matching patrol event(s): " + " ".join(lines),
             "citations": cits,
         }
     finally:
@@ -241,8 +287,8 @@ def ask_question(payload: AskRequest) -> dict[str, Any]:
 
 
 @app.get("/api/frames")
-def list_frames() -> list[dict[str, Any]]:
-    db = _get_seed_db()
+def list_frames(dataset: DatasetName = Query(default="simulated")) -> list[dict[str, Any]]:
+    db = _get_seed_db(dataset)
     try:
         return db.get_frames()
     finally:
@@ -251,10 +297,11 @@ def list_frames() -> list[dict[str, Any]]:
 
 @app.get("/api/alerts")
 def list_alerts(
+    dataset: DatasetName = Query(default="simulated"),
     include_suppressed: bool = Query(default=False),
     severity: Optional[str] = Query(default=None),
 ) -> list[dict[str, Any]]:
-    db = _get_seed_db()
+    db = _get_seed_db(dataset)
     try:
         return db.get_alerts(include_suppressed=include_suppressed, severity=severity)
     finally:
@@ -263,6 +310,7 @@ def list_alerts(
 
 @app.get("/api/events")
 def search_events(
+    dataset: DatasetName = Query(default="simulated"),
     q: Optional[str] = Query(default=None),
     object_type: Optional[str] = Query(default=None),
     zone: Optional[str] = Query(default=None),
@@ -270,9 +318,9 @@ def search_events(
     start_time: Optional[datetime] = Query(default=None),
     end_time: Optional[datetime] = Query(default=None),
 ) -> list[dict[str, Any]]:
-    db = _get_seed_db()
+    db = _get_seed_db(dataset)
     try:
-        return db.query_events(
+        rows = db.query_events(
             q=q,
             object_type=object_type,
             zone=zone,
@@ -280,6 +328,10 @@ def search_events(
             start_time=start_time,
             end_time=end_time,
         )
+        for r in rows:
+            r["dataset"] = dataset
+            r["dataset_label"] = _dataset_label(dataset)
+        return rows
     finally:
         db.close()
 
@@ -354,44 +406,126 @@ def try_reset(x_session_id: Optional[str] = Header(default=None)) -> dict[str, s
     return {"status": "reset", "session_id": sid}
 
 
+TICKS_PATH = BASE_DIR / "data" / "property_human_ticks.json"
+
+
+class FrameTickPayload(BaseModel):
+    frame_id: str
+    really_there: list[str] = []
+    verdict: Optional[str] = None  # "right" | "wrong" | None
+    missed_count: int = 0
+    invented_count: int = 0
+
+
+def _load_human_ticks() -> dict[str, dict[str, Any]]:
+    if TICKS_PATH.exists():
+        return json.loads(TICKS_PATH.read_text(encoding="utf-8"))
+    return {}
+
+
+def _compute_human_metrics(ticks: dict[str, dict[str, Any]], total_frames: int) -> dict[str, Any]:
+    rated = [t for t in ticks.values() if t.get("verdict") in {"right", "wrong"}]
+    right_count = sum(1 for t in rated if t.get("verdict") == "right")
+    missed_total = sum(max(0, int(t.get("missed_count", 0))) for t in ticks.values())
+    invented_total = sum(max(0, int(t.get("invented_count", 0))) for t in ticks.values())
+    acc = round(right_count / len(rated), 3) if rated else None
+    return {
+        "total_frames": total_frames,
+        "frames_ticked": len(rated),
+        "right_count": right_count,
+        "accuracy": acc,
+        "missed_objects": missed_total,
+        "invented_objects": invented_total,
+    }
+
+
+def _is_local_tick_editor(request: Request) -> bool:
+    """Allow saving/clearing accuracy ticks only from localhost on the owner's machine (public site is read-only)."""
+    if os.environ.get("RENDER") or os.environ.get("WATCHKEEPER_READONLY_TICKS") == "1":
+        return False
+    for hdr in ("x-forwarded-for", "forwarded", "x-real-ip"):
+        if request.headers.get(hdr):
+            return False
+    raw_host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").strip().lower()
+    if raw_host:
+        hostname = "::1" if raw_host.startswith("[::1]") else raw_host.split(":")[0]
+        if hostname not in {"127.0.0.1", "localhost", "::1", "testserver"}:
+            return False
+    client_host = (request.client.host if request.client else "").lower()
+    return client_host in {"127.0.0.1", "::1", "localhost", "testclient"}
+
+
 @app.get("/api/video-labels-review")
-def get_video_labels_review() -> dict[str, Any]:
-    labels_p = BASE_DIR / "data" / "video_labels.json"
-    eval_p = BASE_DIR / "data" / "video_eval_results.json"
+def get_video_labels_review(request: Request) -> dict[str, Any]:
+    db = _get_seed_db("video")
+    try:
+        frames = db.get_frames()
+    finally:
+        db.close()
     manifest_p = BASE_DIR / "data" / "video_manifest.json"
-    labels = json.loads(labels_p.read_text(encoding="utf-8")) if labels_p.exists() else []
-    eval_data = json.loads(eval_p.read_text(encoding="utf-8")) if eval_p.exists() else {}
     manifest = json.loads(manifest_p.read_text(encoding="utf-8")) if manifest_p.exists() else []
     manifest_map = {m["frame_id"]: m for m in manifest}
-    pred_rows: dict[str, dict[str, Any]] = {}
-    for prov in eval_data.get("providers", []):
-        for row in prov.get("rows", []):
-            pred_rows[row["frame_id"]] = row
+    ticks = _load_human_ticks()
 
     items = []
-    for lbl in labels:
-        fid = lbl["frame_id"]
+    for f in frames:
+        fid = f["frame_id"]
         m = manifest_map.get(fid, {})
-        pr = pred_rows.get(fid, {})
         items.append(
             {
                 "frame_id": fid,
-                "image_url": f"/video_frames/{fid}.jpg",
+                "image_url": f.get("image_url") or f"/video_frames/{fid}.jpg",
                 "video_time_s": m.get("video_time_s"),
-                "expected_present": lbl.get("expected_present"),
-                "expected_types": lbl.get("expected_types", []),
-                "expected_colors": lbl.get("expected_colors", []),
-                "notes": lbl.get("notes", ""),
-                "pred_types": pr.get("pred_types", []),
-                "pred_colors": pr.get("pred_colors", []),
-                "obj_ok": pr.get("obj_ok"),
+                "zone": f.get("zone"),
+                "log_line": f.get("log_line"),
+                "parser_used": f.get("parser_used"),
+                "telemetry": f.get("telemetry"),
+                "ai_objects": f.get("objects", []),
+                "human_tick": ticks.get(fid),
             }
         )
     return {
-        "note": "Early experiment on motorway clip (awaiting replacement property clip).",
-        "clip": eval_data.get("clip", ""),
+        "clip": "Drone House in the Suburbs (Pexels #17170558 — daytime orbiting clip, simulated telemetry)",
+        "can_edit": _is_local_tick_editor(request),
         "items": items,
+        "metrics": _compute_human_metrics(ticks, len(items)),
     }
+
+
+@app.post("/api/video-review/ticks")
+def save_video_review_tick(request: Request, payload: FrameTickPayload) -> dict[str, Any]:
+    if not _is_local_tick_editor(request):
+        raise HTTPException(
+            status_code=403,
+            detail="Accuracy ticks are read-only on the public site. Edit ticks locally and commit data/property_human_ticks.json.",
+        )
+    ticks = _load_human_ticks()
+    ticks[payload.frame_id] = payload.model_dump()
+    TICKS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    TICKS_PATH.write_text(json.dumps(ticks, indent=2), encoding="utf-8")
+    db = _get_seed_db("video")
+    try:
+        total = len(db.get_frames())
+    finally:
+        db.close()
+    return {"status": "saved", "metrics": _compute_human_metrics(ticks, total)}
+
+
+@app.delete("/api/video-review/ticks")
+def clear_video_review_ticks(request: Request) -> dict[str, Any]:
+    if not _is_local_tick_editor(request):
+        raise HTTPException(
+            status_code=403,
+            detail="Accuracy ticks are read-only on the public site. Edit ticks locally and commit data/property_human_ticks.json.",
+        )
+    if TICKS_PATH.exists():
+        TICKS_PATH.unlink()
+    db = _get_seed_db("video")
+    try:
+        total = len(db.get_frames())
+    finally:
+        db.close()
+    return {"status": "cleared", "metrics": _compute_human_metrics({}, total)}
 
 
 if STATIC_DIR.exists():

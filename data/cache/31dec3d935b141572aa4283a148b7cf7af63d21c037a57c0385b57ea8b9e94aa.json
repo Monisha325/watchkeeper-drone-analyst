@@ -1,0 +1,6 @@
+{
+  "provider": "gemini-3.5-flash-lite",
+  "prompt_version": "summary-v1",
+  "latency_ms": 1068.2,
+  "summary": "During the daytime patrol, several stationary vehicles including black cars and trucks were observed on the road, and no alerts were triggered."
+}

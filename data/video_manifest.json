@@ -1,373 +1,143 @@
 [
   {
-    "frame_id": "vf_001",
+    "frame_id": "pf_001",
     "video_time_s": 0.0,
     "timestamp": "2026-12-14T14:00:00+00:00",
-    "image_path": "C:\\Users\\patna\\Flytbase_Assignment\\data\\video_frames\\vf_001.jpg",
+    "image_path": "data/video_frames/pf_001.jpg",
+    "image_url": "/video_frames/pf_001.jpg",
     "skipped_before": 0,
     "telemetry": {
       "timestamp": "2026-12-14T14:00:00Z",
-      "x": 36.4,
-      "y": 27.4,
-      "altitude_m": 45.0,
-      "battery_pct": 91.6,
+      "x": 90.0,
+      "y": 50.0,
+      "altitude_m": 38.0,
+      "battery_pct": 93.5,
       "geofence_ok": true,
       "video_link_ok": true,
       "source": "simulated"
     }
   },
   {
-    "frame_id": "vf_002",
-    "video_time_s": 2.5,
-    "timestamp": "2026-12-14T14:00:02.500000+00:00",
-    "image_path": "C:\\Users\\patna\\Flytbase_Assignment\\data\\video_frames\\vf_002.jpg",
-    "skipped_before": 0,
-    "telemetry": {
-      "timestamp": "2026-12-14T14:00:02.500000Z",
-      "x": 37.7,
-      "y": 34.1,
-      "altitude_m": 45.0,
-      "battery_pct": 91.2,
-      "geofence_ok": true,
-      "video_link_ok": true,
-      "source": "simulated"
-    }
-  },
-  {
-    "frame_id": "vf_003",
+    "frame_id": "pf_002",
     "video_time_s": 5.0,
     "timestamp": "2026-12-14T14:00:05+00:00",
-    "image_path": "C:\\Users\\patna\\Flytbase_Assignment\\data\\video_frames\\vf_003.jpg",
+    "image_path": "data/video_frames/pf_002.jpg",
+    "image_url": "/video_frames/pf_002.jpg",
     "skipped_before": 0,
     "telemetry": {
       "timestamp": "2026-12-14T14:00:05Z",
-      "x": 39.1,
-      "y": 39.6,
-      "altitude_m": 45.0,
-      "battery_pct": 90.8,
+      "x": 78.3,
+      "y": 78.3,
+      "altitude_m": 38.0,
+      "battery_pct": 93.0,
       "geofence_ok": true,
       "video_link_ok": true,
       "source": "simulated"
     }
   },
   {
-    "frame_id": "vf_004",
-    "video_time_s": 7.51,
-    "timestamp": "2026-12-14T14:00:07.500000+00:00",
-    "image_path": "C:\\Users\\patna\\Flytbase_Assignment\\data\\video_frames\\vf_004.jpg",
-    "skipped_before": 0,
-    "telemetry": {
-      "timestamp": "2026-12-14T14:00:07.500000Z",
-      "x": 40.5,
-      "y": 43.3,
-      "altitude_m": 45.0,
-      "battery_pct": 90.4,
-      "geofence_ok": true,
-      "video_link_ok": true,
-      "source": "simulated"
-    }
-  },
-  {
-    "frame_id": "vf_005",
+    "frame_id": "pf_003",
     "video_time_s": 10.01,
     "timestamp": "2026-12-14T14:00:10+00:00",
-    "image_path": "C:\\Users\\patna\\Flytbase_Assignment\\data\\video_frames\\vf_005.jpg",
+    "image_path": "data/video_frames/pf_003.jpg",
+    "image_url": "/video_frames/pf_003.jpg",
     "skipped_before": 0,
     "telemetry": {
       "timestamp": "2026-12-14T14:00:10Z",
-      "x": 41.8,
-      "y": 44.9,
-      "altitude_m": 45.0,
-      "battery_pct": 90.0,
+      "x": 50.0,
+      "y": 90.0,
+      "altitude_m": 38.0,
+      "battery_pct": 92.5,
       "geofence_ok": true,
       "video_link_ok": true,
       "source": "simulated"
     }
   },
   {
-    "frame_id": "vf_006",
-    "video_time_s": 12.51,
-    "timestamp": "2026-12-14T14:00:12.500000+00:00",
-    "image_path": "C:\\Users\\patna\\Flytbase_Assignment\\data\\video_frames\\vf_006.jpg",
-    "skipped_before": 0,
-    "telemetry": {
-      "timestamp": "2026-12-14T14:00:12.500000Z",
-      "x": 43.2,
-      "y": 44.3,
-      "altitude_m": 45.0,
-      "battery_pct": 89.6,
-      "geofence_ok": true,
-      "video_link_ok": true,
-      "source": "simulated"
-    }
-  },
-  {
-    "frame_id": "vf_007",
+    "frame_id": "pf_004",
     "video_time_s": 15.02,
     "timestamp": "2026-12-14T14:00:15+00:00",
-    "image_path": "C:\\Users\\patna\\Flytbase_Assignment\\data\\video_frames\\vf_007.jpg",
+    "image_path": "data/video_frames/pf_004.jpg",
+    "image_url": "/video_frames/pf_004.jpg",
     "skipped_before": 0,
     "telemetry": {
       "timestamp": "2026-12-14T14:00:15Z",
-      "x": 44.5,
-      "y": 41.6,
-      "altitude_m": 45.0,
-      "battery_pct": 89.2,
+      "x": 21.7,
+      "y": 78.3,
+      "altitude_m": 38.0,
+      "battery_pct": 92.0,
       "geofence_ok": true,
       "video_link_ok": true,
       "source": "simulated"
     }
   },
   {
-    "frame_id": "vf_008",
-    "video_time_s": 17.52,
-    "timestamp": "2026-12-14T14:00:17.500000+00:00",
-    "image_path": "C:\\Users\\patna\\Flytbase_Assignment\\data\\video_frames\\vf_008.jpg",
-    "skipped_before": 0,
-    "telemetry": {
-      "timestamp": "2026-12-14T14:00:17.500000Z",
-      "x": 45.9,
-      "y": 36.9,
-      "altitude_m": 45.0,
-      "battery_pct": 88.8,
-      "geofence_ok": true,
-      "video_link_ok": true,
-      "source": "simulated"
-    }
-  },
-  {
-    "frame_id": "vf_009",
+    "frame_id": "pf_005",
     "video_time_s": 20.02,
     "timestamp": "2026-12-14T14:00:20+00:00",
-    "image_path": "C:\\Users\\patna\\Flytbase_Assignment\\data\\video_frames\\vf_009.jpg",
+    "image_path": "data/video_frames/pf_005.jpg",
+    "image_url": "/video_frames/pf_005.jpg",
     "skipped_before": 0,
     "telemetry": {
       "timestamp": "2026-12-14T14:00:20Z",
-      "x": 47.3,
-      "y": 30.7,
-      "altitude_m": 45.0,
-      "battery_pct": 88.4,
+      "x": 10.0,
+      "y": 50.0,
+      "altitude_m": 38.0,
+      "battery_pct": 91.5,
       "geofence_ok": true,
       "video_link_ok": true,
       "source": "simulated"
     }
   },
   {
-    "frame_id": "vf_010",
-    "video_time_s": 22.52,
-    "timestamp": "2026-12-14T14:00:22.500000+00:00",
-    "image_path": "C:\\Users\\patna\\Flytbase_Assignment\\data\\video_frames\\vf_010.jpg",
-    "skipped_before": 0,
-    "telemetry": {
-      "timestamp": "2026-12-14T14:00:22.500000Z",
-      "x": 48.6,
-      "y": 23.5,
-      "altitude_m": 45.0,
-      "battery_pct": 88.0,
-      "geofence_ok": true,
-      "video_link_ok": true,
-      "source": "simulated"
-    }
-  },
-  {
-    "frame_id": "vf_011",
+    "frame_id": "pf_006",
     "video_time_s": 25.03,
     "timestamp": "2026-12-14T14:00:25+00:00",
-    "image_path": "C:\\Users\\patna\\Flytbase_Assignment\\data\\video_frames\\vf_011.jpg",
+    "image_path": "data/video_frames/pf_006.jpg",
+    "image_url": "/video_frames/pf_006.jpg",
     "skipped_before": 0,
     "telemetry": {
       "timestamp": "2026-12-14T14:00:25Z",
-      "x": 50.0,
-      "y": 23.9,
-      "altitude_m": 45.0,
-      "battery_pct": 87.6,
+      "x": 21.7,
+      "y": 21.7,
+      "altitude_m": 38.0,
+      "battery_pct": 91.0,
       "geofence_ok": true,
       "video_link_ok": true,
       "source": "simulated"
     }
   },
   {
-    "frame_id": "vf_012",
-    "video_time_s": 27.53,
-    "timestamp": "2026-12-14T14:00:27.500000+00:00",
-    "image_path": "C:\\Users\\patna\\Flytbase_Assignment\\data\\video_frames\\vf_012.jpg",
-    "skipped_before": 0,
-    "telemetry": {
-      "timestamp": "2026-12-14T14:00:27.500000Z",
-      "x": 51.4,
-      "y": 31.1,
-      "altitude_m": 45.0,
-      "battery_pct": 87.2,
-      "geofence_ok": true,
-      "video_link_ok": true,
-      "source": "simulated"
-    }
-  },
-  {
-    "frame_id": "vf_013",
+    "frame_id": "pf_007",
     "video_time_s": 30.03,
     "timestamp": "2026-12-14T14:00:30+00:00",
-    "image_path": "C:\\Users\\patna\\Flytbase_Assignment\\data\\video_frames\\vf_013.jpg",
+    "image_path": "data/video_frames/pf_007.jpg",
+    "image_url": "/video_frames/pf_007.jpg",
     "skipped_before": 0,
     "telemetry": {
       "timestamp": "2026-12-14T14:00:30Z",
-      "x": 52.7,
-      "y": 37.2,
-      "altitude_m": 45.0,
-      "battery_pct": 86.8,
+      "x": 50.0,
+      "y": 10.0,
+      "altitude_m": 38.0,
+      "battery_pct": 90.5,
       "geofence_ok": true,
       "video_link_ok": true,
       "source": "simulated"
     }
   },
   {
-    "frame_id": "vf_014",
-    "video_time_s": 32.53,
-    "timestamp": "2026-12-14T14:00:32.500000+00:00",
-    "image_path": "C:\\Users\\patna\\Flytbase_Assignment\\data\\video_frames\\vf_014.jpg",
-    "skipped_before": 0,
-    "telemetry": {
-      "timestamp": "2026-12-14T14:00:32.500000Z",
-      "x": 54.1,
-      "y": 41.8,
-      "altitude_m": 45.0,
-      "battery_pct": 86.4,
-      "geofence_ok": true,
-      "video_link_ok": true,
-      "source": "simulated"
-    }
-  },
-  {
-    "frame_id": "vf_015",
+    "frame_id": "pf_008",
     "video_time_s": 35.04,
     "timestamp": "2026-12-14T14:00:35+00:00",
-    "image_path": "C:\\Users\\patna\\Flytbase_Assignment\\data\\video_frames\\vf_015.jpg",
+    "image_path": "data/video_frames/pf_008.jpg",
+    "image_url": "/video_frames/pf_008.jpg",
     "skipped_before": 0,
     "telemetry": {
       "timestamp": "2026-12-14T14:00:35Z",
-      "x": 55.5,
-      "y": 44.4,
-      "altitude_m": 45.0,
-      "battery_pct": 86.0,
-      "geofence_ok": true,
-      "video_link_ok": true,
-      "source": "simulated"
-    }
-  },
-  {
-    "frame_id": "vf_016",
-    "video_time_s": 37.54,
-    "timestamp": "2026-12-14T14:00:37.500000+00:00",
-    "image_path": "C:\\Users\\patna\\Flytbase_Assignment\\data\\video_frames\\vf_016.jpg",
-    "skipped_before": 0,
-    "telemetry": {
-      "timestamp": "2026-12-14T14:00:37.500000Z",
-      "x": 56.8,
-      "y": 44.9,
-      "altitude_m": 45.0,
-      "battery_pct": 85.6,
-      "geofence_ok": true,
-      "video_link_ok": true,
-      "source": "simulated"
-    }
-  },
-  {
-    "frame_id": "vf_017",
-    "video_time_s": 40.04,
-    "timestamp": "2026-12-14T14:00:40+00:00",
-    "image_path": "C:\\Users\\patna\\Flytbase_Assignment\\data\\video_frames\\vf_017.jpg",
-    "skipped_before": 0,
-    "telemetry": {
-      "timestamp": "2026-12-14T14:00:40Z",
-      "x": 58.2,
-      "y": 43.1,
-      "altitude_m": 45.0,
-      "battery_pct": 85.2,
-      "geofence_ok": true,
-      "video_link_ok": true,
-      "source": "simulated"
-    }
-  },
-  {
-    "frame_id": "vf_018",
-    "video_time_s": 42.54,
-    "timestamp": "2026-12-14T14:00:42.500000+00:00",
-    "image_path": "C:\\Users\\patna\\Flytbase_Assignment\\data\\video_frames\\vf_018.jpg",
-    "skipped_before": 0,
-    "telemetry": {
-      "timestamp": "2026-12-14T14:00:42.500000Z",
-      "x": 59.5,
-      "y": 39.3,
-      "altitude_m": 45.0,
-      "battery_pct": 84.8,
-      "geofence_ok": true,
-      "video_link_ok": true,
-      "source": "simulated"
-    }
-  },
-  {
-    "frame_id": "vf_019",
-    "video_time_s": 45.05,
-    "timestamp": "2026-12-14T14:00:45+00:00",
-    "image_path": "C:\\Users\\patna\\Flytbase_Assignment\\data\\video_frames\\vf_019.jpg",
-    "skipped_before": 0,
-    "telemetry": {
-      "timestamp": "2026-12-14T14:00:45Z",
-      "x": 60.9,
-      "y": 33.8,
-      "altitude_m": 45.0,
-      "battery_pct": 84.4,
-      "geofence_ok": true,
-      "video_link_ok": true,
-      "source": "simulated"
-    }
-  },
-  {
-    "frame_id": "vf_020",
-    "video_time_s": 47.55,
-    "timestamp": "2026-12-14T14:00:47.500000+00:00",
-    "image_path": "C:\\Users\\patna\\Flytbase_Assignment\\data\\video_frames\\vf_020.jpg",
-    "skipped_before": 0,
-    "telemetry": {
-      "timestamp": "2026-12-14T14:00:47.500000Z",
-      "x": 62.3,
-      "y": 27.0,
-      "altitude_m": 45.0,
-      "battery_pct": 84.0,
-      "geofence_ok": true,
-      "video_link_ok": true,
-      "source": "simulated"
-    }
-  },
-  {
-    "frame_id": "vf_021",
-    "video_time_s": 50.05,
-    "timestamp": "2026-12-14T14:00:50.100000+00:00",
-    "image_path": "C:\\Users\\patna\\Flytbase_Assignment\\data\\video_frames\\vf_021.jpg",
-    "skipped_before": 0,
-    "telemetry": {
-      "timestamp": "2026-12-14T14:00:50.100000Z",
-      "x": 63.6,
-      "y": 20.4,
-      "altitude_m": 45.0,
-      "battery_pct": 83.6,
-      "geofence_ok": true,
-      "video_link_ok": true,
-      "source": "simulated"
-    }
-  },
-  {
-    "frame_id": "vf_022",
-    "video_time_s": 52.55,
-    "timestamp": "2026-12-14T14:00:52.600000+00:00",
-    "image_path": "C:\\Users\\patna\\Flytbase_Assignment\\data\\video_frames\\vf_022.jpg",
-    "skipped_before": 0,
-    "telemetry": {
-      "timestamp": "2026-12-14T14:00:52.600000Z",
-      "x": 65.0,
-      "y": 27.8,
-      "altitude_m": 45.0,
-      "battery_pct": 83.2,
+      "x": 78.3,
+      "y": 21.7,
+      "altitude_m": 38.0,
+      "battery_pct": 90.0,
       "geofence_ok": true,
       "video_link_ok": true,
       "source": "simulated"

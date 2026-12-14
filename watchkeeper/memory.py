@@ -82,16 +82,19 @@ class EntityMemory:
             else:
                 return 0.0, [f"different model ({obj.make_model} != {candidate.make_model})"]
 
-        # Zone proximity
+        # Zone proximity (do not penalize zone shift during an active stationary orbit)
+        gap_s = abs((timestamp - candidate.last_seen).total_seconds())
         if zone == candidate.last_zone:
             score += 0.10
             reasons.append(f"same zone ({zone})")
+        elif obj.activity == "stationary" and gap_s <= 600:
+            score += 0.10
+            reasons.append("orbiting angle view of stationary subject")
         elif zone != "unknown" and candidate.last_zone != "unknown":
             score += 0.05
             reasons.append("nearby property zone")
 
         # Time gap
-        gap_s = abs((timestamp - candidate.last_seen).total_seconds())
         if gap_s <= 600:
             score += 0.15
             reasons.append(f"recent ({gap_s:.0f}s)")

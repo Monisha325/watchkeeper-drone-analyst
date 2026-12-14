@@ -1,0 +1,39 @@
+{
+  "provider": "gemini-3.5-flash-lite",
+  "prompt_version": "vision-v2",
+  "crop_box": null,
+  "latency_ms": 3428.5,
+  "raw_text": "{\n  \"objects\": [\n    {\n      \"object_type\": \"car\",\n      \"color\": \"black\",\n      \"make_model\": null,\n      \"activity\": \"stationary\",\n      \"zone_cue\": \"road\",\n      \"confidence\": 0.95,\n      \"bbox\": [\n        823,\n        695,\n        921,\n        783\n      ]\n    },\n    {\n      \"object_type\": \"car\",\n      \"color\": \"white\",\n      \"make_model\": null,\n      \"activity\": \"stationary\",\n      \"zone_cue\": \"road\",\n      \"confidence\": 0.95,\n      \"bbox\": [\n        929,\n        638,\n        998,\n        732\n      ]\n    }\n  ]\n}",
+  "objects": [
+    {
+      "object_type": "car",
+      "color": "black",
+      "make_model": null,
+      "activity": "stationary",
+      "zone_cue": "road",
+      "confidence": 0.95,
+      "bbox": [
+        823.0,
+        695.0,
+        921.0,
+        783.0
+      ],
+      "attributes": {}
+    },
+    {
+      "object_type": "car",
+      "color": "white",
+      "make_model": null,
+      "activity": "stationary",
+      "zone_cue": "road",
+      "confidence": 0.95,
+      "bbox": [
+        929.0,
+        638.0,
+        998.0,
+        732.0
+      ],
+      "attributes": {}
+    }
+  ]
+}

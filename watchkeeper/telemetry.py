@@ -12,6 +12,7 @@ from watchkeeper.schemas import (
     DetectedObject,
     FusedFrame,
     Observation,
+    SourceType,
     TelemetryPoint,
     TelemetryStatus,
 )
@@ -116,19 +117,23 @@ def fuse_frame(
     property_map: PropertyMap,
     out_of_order: bool = False,
 ) -> FusedFrame:
-    """Combine an Observation with synced telemetry (or zone cue fallback) into a FusedFrame."""
+    """
+    Combine an Observation with synced telemetry into a FusedFrame.
+    For orbiting video cameras, prefer the visual zone_cue of what the camera sees
+    rather than assuming the object sits directly beneath the drone's coordinates.
+    """
     zone = "unknown"
-    if telemetry is not None:
+    visual_cue = next((o.zone_cue for o in observation.objects if o.zone_cue), None)
+    if observation.source_type == SourceType.VIDEO and visual_cue:
+        zone = visual_cue
+    elif telemetry is not None:
         zone = property_map.map_coords_to_zone(telemetry.x, telemetry.y)
-    else:
-        for obj in observation.objects:
-            if obj.zone_cue:
-                zone = obj.zone_cue
-                break
-        if zone == "unknown" and observation.raw_text:
-            from watchkeeper.text_parser import _extract_zone_cue
+    elif visual_cue:
+        zone = visual_cue
+    elif observation.raw_text:
+        from watchkeeper.text_parser import _extract_zone_cue
 
-            zone = _extract_zone_cue(observation.raw_text) or "unknown"
+        zone = _extract_zone_cue(observation.raw_text) or "unknown"
 
     log_line = format_log_line(observation, zone)
     return FusedFrame(

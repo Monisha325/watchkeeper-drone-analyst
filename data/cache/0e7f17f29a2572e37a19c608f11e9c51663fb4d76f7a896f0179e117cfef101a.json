@@ -1,0 +1,69 @@
+{
+  "provider": "gemini-3.5-flash-lite",
+  "prompt_version": "vision-v2",
+  "crop_box": null,
+  "latency_ms": 4597.0,
+  "raw_text": "{\n  \"objects\": [\n    {\n      \"object_type\": \"car\",\n      \"color\": \"black\",\n      \"make_model\": null,\n      \"activity\": \"stationary\",\n      \"zone_cue\": \"road\",\n      \"confidence\": 0.95,\n      \"bbox\": [\n        210,\n        710,\n        261,\n        882\n      ]\n    },\n    {\n      \"object_type\": \"car\",\n      \"color\": \"white\",\n      \"make_model\": null,\n      \"activity\": \"stationary\",\n      \"zone_cue\": \"road\",\n      \"confidence\": 0.90,\n      \"bbox\": [\n        921,\n        197,\n        999,\n        253\n      ]\n    },\n    {\n      \"object_type\": \"truck\",\n      \"color\": \"black\",\n      \"make_model\": null,\n      \"activity\": \"stationary\",\n      \"zone_cue\": \"road\",\n      \"confidence\": 0.95,\n      \"bbox\": [\n        107,\n        268,\n        199,\n        304\n      ]\n    },\n    {\n      \"object_type\": \"car\",\n      \"color\": \"black\",\n      \"make_model\": null,\n      \"activity\": \"stationary\",\n      \"zone_cue\": \"driveway\",\n      \"confidence\": 0.92,\n      \"bbox\": [\n        34,\n        98,\n        90,\n        159\n      ]\n    }\n  ]\n}",
+  "objects": [
+    {
+      "object_type": "car",
+      "color": "black",
+      "make_model": null,
+      "activity": "stationary",
+      "zone_cue": "road",
+      "confidence": 0.95,
+      "bbox": [
+        210.0,
+        710.0,
+        261.0,
+        882.0
+      ],
+      "attributes": {}
+    },
+    {
+      "object_type": "car",
+      "color": "white",
+      "make_model": null,
+      "activity": "stationary",
+      "zone_cue": "road",
+      "confidence": 0.9,
+      "bbox": [
+        921.0,
+        197.0,
+        999.0,
+        253.0
+      ],
+      "attributes": {}
+    },
+    {
+      "object_type": "truck",
+      "color": "black",
+      "make_model": null,
+      "activity": "stationary",
+      "zone_cue": "road",
+      "confidence": 0.95,
+      "bbox": [
+        107.0,
+        268.0,
+        199.0,
+        304.0
+      ],
+      "attributes": {}
+    },
+    {
+      "object_type": "car",
+      "color": "black",
+      "make_model": null,
+      "activity": "stationary",
+      "zone_cue": "driveway",
+      "confidence": 0.92,
+      "bbox": [
+        34.0,
+        98.0,
+        90.0,
+        159.0
+      ],
+      "attributes": {}
+    }
+  ]
+}

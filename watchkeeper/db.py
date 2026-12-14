@@ -37,9 +37,15 @@ class WatchkeeperDB:
                 zone TEXT NOT NULL,
                 log_line TEXT NOT NULL,
                 raw_text TEXT,
+                image_path TEXT,
                 telemetry_status TEXT NOT NULL,
                 out_of_order INTEGER NOT NULL DEFAULT 0,
                 parser_used TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS kv_meta (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
             );
 
             CREATE TABLE IF NOT EXISTS telemetry (
@@ -142,8 +148,8 @@ class WatchkeeperDB:
         cur.execute(
             """
             INSERT OR REPLACE INTO frames
-            (frame_id, timestamp, source_type, zone, log_line, raw_text, telemetry_status, out_of_order, parser_used)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (frame_id, timestamp, source_type, zone, log_line, raw_text, image_path, telemetry_status, out_of_order, parser_used)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 fused.frame_id,
@@ -152,6 +158,7 @@ class WatchkeeperDB:
                 fused.zone,
                 fused.log_line,
                 obs.raw_text,
+                obs.image_path,
                 fused.telemetry_status.value,
                 int(fused.out_of_order),
                 obs.parser_used,
@@ -275,6 +282,14 @@ class WatchkeeperDB:
         )
         self.conn.commit()
 
+    def set_meta(self, key: str, value: str) -> None:
+        self.conn.execute("INSERT OR REPLACE INTO kv_meta (key, value) VALUES (?, ?)", (key, value))
+        self.conn.commit()
+
+    def get_meta(self, key: str) -> Optional[str]:
+        row = self.conn.execute("SELECT value FROM kv_meta WHERE key = ?", (key,)).fetchone()
+        return row["value"] if row else None
+
     def save_site_state(self, state: SiteState) -> None:
         cur = self.conn.cursor()
         cur.execute(
@@ -298,6 +313,8 @@ class WatchkeeperDB:
             tel = self.conn.execute("SELECT * FROM telemetry WHERE frame_id = ?", (r["frame_id"],)).fetchone()
             d["objects"] = [dict(o) for o in obs]
             d["telemetry"] = dict(tel) if tel else None
+            if d.get("image_path"):
+                d["image_url"] = "/video_frames/" + Path(d["image_path"]).name
             results.append(d)
         return results
 
@@ -381,5 +398,7 @@ class WatchkeeperDB:
             d = dict(r)
             obs = self.conn.execute("SELECT * FROM observations WHERE frame_id = ?", (r["frame_id"],)).fetchall()
             d["objects"] = [dict(o) for o in obs]
+            if d.get("image_path"):
+                d["image_url"] = "/video_frames/" + Path(d["image_path"]).name
             results.append(d)
         return results

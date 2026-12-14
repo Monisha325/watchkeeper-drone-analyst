@@ -1,0 +1,84 @@
+{
+  "provider": "gemini-3.5-flash-lite",
+  "prompt_version": "vision-v2",
+  "crop_box": null,
+  "latency_ms": 3763.4,
+  "raw_text": "{\n  \"objects\": [\n    {\n      \"object_type\": \"car\",\n      \"color\": \"black\",\n      \"make_model\": null,\n      \"activity\": \"stationary\",\n      \"zone_cue\": \"road\",\n      \"confidence\": 0.95,\n      \"bbox\": [\n        794,\n        460,\n        855,\n        548\n      ]\n    },\n    {\n      \"object_type\": \"person\",\n      \"color\": null,\n      \"make_model\": null,\n      \"activity\": \"stationary\",\n      \"zone_cue\": \"road\",\n      \"confidence\": 0.9,\n      \"bbox\": [\n        799,\n        514,\n        831,\n        530\n      ]\n    },\n    {\n      \"object_type\": \"car\",\n      \"color\": \"white\",\n      \"make_model\": null,\n      \"activity\": \"stationary\",\n      \"zone_cue\": \"road\",\n      \"confidence\": 0.95,\n      \"bbox\": [\n        363,\n        843,\n        457,\n        904\n      ]\n    },\n    {\n      \"object_type\": \"car\",\n      \"color\": \"blue\",\n      \"make_model\": null,\n      \"activity\": \"stationary\",\n      \"zone_cue\": \"road\",\n      \"confidence\": 0.95,\n      \"bbox\": [\n        279,\n        293,\n        378,\n        365\n      ]\n    },\n    {\n      \"object_type\": \"car\",\n      \"color\": \"red\",\n      \"make_model\": null,\n      \"activity\": \"stationary\",\n      \"zone_cue\": \"road\",\n      \"confidence\": 0.95,\n      \"bbox\": [\n        224,\n        339,\n        297,\n        390\n      ]\n    }\n  ]\n}",
+  "objects": [
+    {
+      "object_type": "car",
+      "color": "black",
+      "make_model": null,
+      "activity": "stationary",
+      "zone_cue": "road",
+      "confidence": 0.95,
+      "bbox": [
+        794.0,
+        460.0,
+        855.0,
+        548.0
+      ],
+      "attributes": {}
+    },
+    {
+      "object_type": "person",
+      "color": null,
+      "make_model": null,
+      "activity": "stationary",
+      "zone_cue": "road",
+      "confidence": 0.9,
+      "bbox": [
+        799.0,
+        514.0,
+        831.0,
+        530.0
+      ],
+      "attributes": {}
+    },
+    {
+      "object_type": "car",
+      "color": "white",
+      "make_model": null,
+      "activity": "stationary",
+      "zone_cue": "road",
+      "confidence": 0.95,
+      "bbox": [
+        363.0,
+        843.0,
+        457.0,
+        904.0
+      ],
+      "attributes": {}
+    },
+    {
+      "object_type": "car",
+      "color": "blue",
+      "make_model": null,
+      "activity": "stationary",
+      "zone_cue": "road",
+      "confidence": 0.95,
+      "bbox": [
+        279.0,
+        293.0,
+        378.0,
+        365.0
+      ],
+      "attributes": {}
+    },
+    {
+      "object_type": "car",
+      "color": "red",
+      "make_model": null,
+      "activity": "stationary",
+      "zone_cue": "road",
+      "confidence": 0.95,
+      "bbox": [
+        224.0,
+        339.0,
+        297.0,
+        390.0
+      ],
+      "attributes": {}
+    }
+  ]
+}

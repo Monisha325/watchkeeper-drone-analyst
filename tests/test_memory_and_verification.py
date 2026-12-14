@@ -107,3 +107,45 @@ def test_simulated_second_look_dismisses_false_alarm_and_confirms_real_threat() 
         assert fire_alerts[0].status == AlertStatus.OPEN
     finally:
         p.close()
+
+
+def test_orbiting_drone_same_parked_car_across_angles_not_repeat_visit() -> None:
+    """Orbiting camera viewing one stationary car from multiple angles must not count repeat visits."""
+    from watchkeeper.schemas import DetectedObject, Observation, SourceType
+
+    p = WatchkeeperPipeline(db_path=":memory:", enable_memory=True)
+    try:
+        t0 = datetime(2026, 12, 14, 14, 0, 0, tzinfo=timezone.utc)
+        angles = [
+            ("o1", 0, (90.0, 50.0), "driveway"),
+            ("o2", 10, (50.0, 90.0), "courtyard"),
+            ("o3", 20, (10.0, 50.0), "driveway"),
+            ("o4", 30, (50.0, 10.0), "main_gate"),
+        ]
+        for fid, sec, (dx, dy), cue in angles:
+            ts = t0 + timedelta(seconds=sec)
+            obs = Observation(
+                frame_id=fid,
+                timestamp=ts,
+                source_type=SourceType.VIDEO,
+                objects=[DetectedObject(object_type="car", color="white", activity="stationary", zone_cue=cue, confidence=0.92)],
+                parser_used="gemini-3.5-flash-lite",
+            )
+            fused, alerts = p.process_frame(
+                FrameInput(
+                    frame_id=fid,
+                    timestamp=ts,
+                    text=f"Video {fid}",
+                    source_type=SourceType.VIDEO,
+                    telemetry=TelemetryPoint(timestamp=ts, x=dx, y=dy, source="simulated"),
+                ),
+                observation_override=obs,
+            )
+            # Video zone must come from camera visual cue, not fixed drone GPS coords
+            assert fused.zone == cue
+            assert alerts == []
+
+        state = p.db.get_site_state()
+        assert state.visit_counts_today.get("White car", 0) <= 1
+    finally:
+        p.close()

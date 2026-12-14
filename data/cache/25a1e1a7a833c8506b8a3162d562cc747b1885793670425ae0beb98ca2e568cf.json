@@ -1,0 +1,24 @@
+{
+  "provider": "gemini-3.5-flash-lite",
+  "prompt_version": "vision-v2",
+  "crop_box": null,
+  "latency_ms": 2726.8,
+  "raw_text": "{\n  \"objects\": [\n    {\n      \"object_type\": \"truck\",\n      \"color\": \"black\",\n      \"make_model\": null,\n      \"activity\": \"stationary\",\n      \"zone_cue\": \"road\",\n      \"confidence\": 0.95,\n      \"bbox\": [\n        0.0,\n        0.536,\n        0.065,\n        0.644\n      ]\n    }\n  ]\n}",
+  "objects": [
+    {
+      "object_type": "truck",
+      "color": "black",
+      "make_model": null,
+      "activity": "stationary",
+      "zone_cue": "road",
+      "confidence": 0.95,
+      "bbox": [
+        0.0,
+        0.536,
+        0.065,
+        0.644
+      ],
+      "attributes": {}
+    }
+  ]
+}

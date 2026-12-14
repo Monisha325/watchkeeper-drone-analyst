@@ -52,21 +52,47 @@ def test_api_health_seed_and_isolated_try_sessions() -> None:
 
     r_sum = client.get("/api/summary")
     assert r_sum.status_code == 200
+    assert r_sum.json()["dataset"] == "simulated"
+    assert r_sum.json()["is_simulated"] is True
     assert r_sum.json()["headline"] == "3 things need your attention"
     assert "frame" not in r_sum.json()["summary"].lower()
 
-    r_ask = client.post("/api/ask", json={"question": "What objects were in the video?"})
+    r_alerts_sim = client.get("/api/alerts")
+    assert r_alerts_sim.status_code == 200
+    assert any(a["summary"] == "Person loitering at main gate, 00:01." for a in r_alerts_sim.json())
+
+    r_vsum = client.get("/api/summary", params={"dataset": "video"})
+    assert r_vsum.status_code == 200
+    assert r_vsum.json()["dataset"] == "video"
+    assert r_vsum.json()["headline"] == "All clear — nothing needs your attention"
+    assert r_vsum.json()["active_alerts"] == 0
+
+    r_frames = client.get("/api/frames", params={"dataset": "video"})
+    assert r_frames.status_code == 200
+    assert len(r_frames.json()) == 8
+    assert r_frames.json()[0]["image_url"].startswith("/video_frames/pf_")
+
+    r_ask_sim = client.post("/api/ask", json={"question": "What objects were in the video?", "dataset": "simulated"})
+    assert r_ask_sim.status_code == 200
+    assert "Simulated patrol day" in r_ask_sim.json()["answer"]
+    assert "f150" in r_ask_sim.json()["answer"].lower()
+
+    r_ask = client.post("/api/ask", json={"question": "What objects were in the video?", "dataset": "video"})
     assert r_ask.status_code == 200
-    assert "Ford F150" in r_ask.json()["answer"]
+    assert "Real drone video" in r_ask.json()["answer"]
+    assert "car" in r_ask.json()["answer"].lower()
     assert len(r_ask.json()["citations"]) >= 1
 
-    r_ask_none = client.post("/api/ask", json={"question": "helicopter"})
+    r_ask_none = client.post("/api/ask", json={"question": "helicopter", "dataset": "video"})
     assert r_ask_none.status_code == 200
+    assert "Real drone video" in r_ask_none.json()["answer"]
     assert "No matching evidence" in r_ask_none.json()["answer"]
 
-    r_truck = client.get("/api/events", params={"q": "show all truck events"})
-    assert r_truck.status_code == 200
-    assert len(r_truck.json()) >= 1
+    for ds in ("simulated", "video"):
+        r_truck = client.get("/api/events", params={"dataset": ds, "q": "show all truck events"})
+        assert r_truck.status_code == 200
+        assert len(r_truck.json()) >= 1
+        assert all(ev["dataset"] == ds for ev in r_truck.json())
 
     # Two isolated Try-it sessions should not leak alerts into each other
     for fid_ts in ("2026-12-13T23:57:30Z", "2026-12-13T23:58:50Z", "2026-12-14T00:00:10Z"):
@@ -180,6 +206,37 @@ def test_try_rate_limit_returns_429_after_10_requests() -> None:
         _TRY_RATE_BUCKETS.clear()
 
 
+def test_human_ticks_compute_accuracy_strictly_from_user_ticks(tmp_path, monkeypatch) -> None:
+    """Review page starts unrated (accuracy=None) and computes metrics strictly from user ticks."""
+    import watchkeeper.api as api_mod
+
+    ticks_file = tmp_path / "ticks.json"
+    monkeypatch.setattr(api_mod, "TICKS_PATH", ticks_file)
+    client = TestClient(app)
+
+    r0 = client.get("/api/video-labels-review")
+    assert r0.status_code == 200
+    m0 = r0.json()["metrics"]
+    assert m0["frames_ticked"] == 0
+    assert m0["accuracy"] is None
+    assert m0["missed_objects"] == 0
+    assert m0["invented_objects"] == 0
+
+    client.post(
+        "/api/video-review/ticks",
+        json={"frame_id": "pf_001", "really_there": ["Car"], "verdict": "right", "missed_count": 0, "invented_count": 0},
+    )
+    r2 = client.post(
+        "/api/video-review/ticks",
+        json={"frame_id": "pf_002", "really_there": ["Car", "Person"], "verdict": "wrong", "missed_count": 1, "invented_count": 2},
+    )
+    m2 = r2.json()["metrics"]
+    assert m2["frames_ticked"] == 2
+    assert m2["accuracy"] == 0.5
+    assert m2["missed_objects"] == 1
+    assert m2["invented_objects"] == 2
+
+
 def test_try_unrecognized_input_says_i_did_not_understand() -> None:
     """Fix 4: Unrecognized Try-it text returns understood=False and 'I did not understand this'."""
     from watchkeeper.api import _TRY_RATE_BUCKETS
@@ -208,3 +265,45 @@ def test_try_unrecognized_input_says_i_did_not_understand() -> None:
     finally:
         client.post("/api/try/reset", headers={"X-Session-Id": sid})
         _TRY_RATE_BUCKETS.clear()
+
+
+def test_public_ticks_endpoint_is_readonly_when_remote_or_render(tmp_path, monkeypatch) -> None:
+    """Accuracy ticks can only be edited on localhost; public/Render requests get can_edit=False and HTTP 403."""
+    import watchkeeper.api as api_mod
+
+    ticks_file = tmp_path / "ticks_ro.json"
+    monkeypatch.setattr(api_mod, "TICKS_PATH", ticks_file)
+    client = TestClient(app)
+
+    # Local request allows editing
+    r_local = client.get("/api/video-labels-review")
+    assert r_local.status_code == 200
+    assert r_local.json()["can_edit"] is True
+
+    # Proxied public request (X-Forwarded-For) -> read-only
+    r_fwd = client.get("/api/video-labels-review", headers={"X-Forwarded-For": "203.0.113.10"})
+    assert r_fwd.status_code == 200
+    assert r_fwd.json()["can_edit"] is False
+
+    r_post_fwd = client.post(
+        "/api/video-review/ticks",
+        headers={"X-Forwarded-For": "203.0.113.10"},
+        json={"frame_id": "pf_001", "really_there": ["Car"], "verdict": "right"},
+    )
+    assert r_post_fwd.status_code == 403
+
+    r_del_fwd = client.delete("/api/video-review/ticks", headers={"Host": "watchkeeper.onrender.com"})
+    assert r_del_fwd.status_code == 403
+
+    # Render env var forces read-only even without forwarding headers
+    monkeypatch.setenv("RENDER", "true")
+    r_render = client.get("/api/video-labels-review")
+    assert r_render.status_code == 200
+    assert r_render.json()["can_edit"] is False
+    assert (
+        client.post(
+            "/api/video-review/ticks",
+            json={"frame_id": "pf_001", "really_there": ["Car"], "verdict": "right"},
+        ).status_code
+        == 403
+    )

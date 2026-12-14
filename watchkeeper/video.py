@@ -1,7 +1,8 @@
-"""Video frame sampling (with near-duplicate skipping), high-res cropping, and simulated telemetry."""
+"""Video frame sampling (with near-duplicate skipping), high-res cropping, and simulated orbiting telemetry."""
 
 from __future__ import annotations
 
+import math
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -14,16 +15,21 @@ from watchkeeper.schemas import TelemetryPoint
 def sample_video_frames(
     video_path: Path,
     out_dir: Path,
-    interval_seconds: float = 2.5,
+    interval_seconds: float = 5.0,
     min_diff_mean: float = 2.0,
-    max_frames: int = 24,
+    max_frames: int = 9,
     target_width: int = 1280,
+    clear_existing: bool = True,
 ) -> list[dict]:
     """
-    Sample frames from a video clip at a fixed interval, skipping near-identical frames.
-    Returns metadata dicts including simulated drone telemetry.
+    Sample daytime frames from an orbiting drone video clip, skipping near-identical frames.
+    Generates simulated orbiting perimeter telemetry (labeled source='simulated').
     """
     out_dir.mkdir(parents=True, exist_ok=True)
+    if clear_existing:
+        for old in out_dir.glob("*.jpg"):
+            old.unlink()
+
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
         raise RuntimeError(f"Unable to open video: {video_path}")
@@ -35,6 +41,7 @@ def sample_video_frames(
     prev_gray = None
     sampled: list[dict] = []
     skipped_near_identical = 0
+    # Daytime timestamp matching the daytime clip (no artificial night timestamps)
     base_ts = datetime(2026, 12, 14, 14, 0, 0, tzinfo=timezone.utc)
 
     idx = 0
@@ -61,21 +68,22 @@ def sample_video_frames(
             resized = frame
 
         seq = len(sampled) + 1
-        frame_id = f"vf_{seq:03d}"
+        frame_id = f"pf_{seq:03d}"
         out_path = out_dir / f"{frame_id}.jpg"
         cv2.imwrite(str(out_path), resized, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
 
         t_sec = idx / fps
         ts = base_ts + timedelta(seconds=round(t_sec, 1))
-        # Simulated overhead patrol trajectory across driveway/main_gate
-        sim_x = round(35.0 + 30.0 * (seq / max(1, max_frames)), 1)
-        sim_y = round(20.0 + 25.0 * abs(np.sin(seq * 0.3)), 1)
+        # Simulated circular orbit around center (50, 50) at radius 40
+        angle = 2.0 * math.pi * ((seq - 1) / max(1, max_frames))
+        sim_x = round(50.0 + 40.0 * math.cos(angle), 1)
+        sim_y = round(50.0 + 40.0 * math.sin(angle), 1)
         tel = TelemetryPoint(
             timestamp=ts,
             x=sim_x,
             y=sim_y,
-            altitude_m=45.0,
-            battery_pct=round(92.0 - seq * 0.4, 1),
+            altitude_m=38.0,
+            battery_pct=round(94.0 - seq * 0.5, 1),
             geofence_ok=True,
             video_link_ok=True,
             source="simulated",
@@ -85,7 +93,8 @@ def sample_video_frames(
                 "frame_id": frame_id,
                 "video_time_s": round(t_sec, 2),
                 "timestamp": ts.isoformat(),
-                "image_path": str(out_path),
+                "image_path": f"data/video_frames/{frame_id}.jpg",
+                "image_url": f"/video_frames/{frame_id}.jpg",
                 "skipped_before": skipped_near_identical,
                 "telemetry": tel.model_dump(mode="json"),
             }

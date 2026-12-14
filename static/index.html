@@ -78,6 +78,47 @@
       color: var(--text-muted);
     }
 
+    .dataset-switch {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 3px;
+      box-shadow: var(--shadow);
+    }
+
+    .dataset-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 7px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .dataset-btn:hover { color: var(--text); }
+    .dataset-btn.active {
+      background: var(--accent);
+      color: #ffffff;
+    }
+    .sim-tag {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--surface-muted);
+      color: var(--text-muted);
+    }
+    .dataset-btn.active .sim-tag {
+      background: rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+    }
+
     .hero {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -482,7 +523,17 @@
         <span>•</span>
         <span id="property-name">Oakridge Estate</span>
       </div>
-      <span class="conn-pill" id="conn-pill">Connecting...</span>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div class="dataset-switch" role="group" aria-label="Patrol source">
+          <button type="button" class="dataset-btn active" id="ds-btn-simulated" onclick="selectDataset('simulated')">
+            Simulated patrol day <span class="sim-tag">Simulated</span>
+          </button>
+          <button type="button" class="dataset-btn" id="ds-btn-video" onclick="selectDataset('video')">
+            Real drone video <span class="sim-tag">property.mp4</span>
+          </button>
+        </div>
+        <span class="conn-pill" id="conn-pill">Connecting...</span>
+      </div>
     </div>
 
     <div id="error-banner" class="error-banner hidden">
@@ -493,6 +544,9 @@
     <section class="hero">
       <div class="hero-top">
         <div>
+          <div style="margin-bottom:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <span class="pill-muted" id="hero-dataset-badge">Simulated patrol day • Simulated events &amp; telemetry</span>
+          </div>
           <h1 class="headline" id="headline">Checking your property...</h1>
           <p class="summary-line" id="summary-line">Loading the latest patrol summary.</p>
         </div>
@@ -523,7 +577,14 @@
       <div class="panel">
         <div class="panel-header">
           <h2 class="panel-title">Property Map &amp; Replay</h2>
-          <span class="pill-muted" id="replay-zone-pill">—</span>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <span class="pill-muted" id="replay-zone-pill">—</span>
+            <span class="pill-muted" id="replay-tel-pill">Telemetry: simulated</span>
+          </div>
+        </div>
+        <div id="replay-photo-wrap" class="hidden" style="margin-bottom:10px;">
+          <img id="replay-photo" alt="Drone frame view" style="width:100%;border-radius:8px;border:1px solid var(--border);display:block;" />
+          <div id="replay-ai-seen" style="font-size:12px;color:var(--text-muted);margin-top:6px;"></div>
         </div>
         <div class="map-wrap">
           <svg id="property-map" class="property-map" viewBox="0 0 100 100" aria-label="Property map"></svg>
@@ -534,13 +595,20 @@
           <input type="range" id="replay-slider" min="0" max="0" value="0" oninput="scrubTo(Number(this.value))" />
           <span class="replay-time" id="replay-time">--:--</span>
         </div>
+        <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span style="font-size:12px;color:var(--text-muted);" id="replay-source-note">Source: Simulated patrol day (telemetry simulated)</span>
+          <a href="/labels-review" style="font-size:13px;font-weight:600;color:var(--accent);text-decoration:none;">Verify real drone video AI accuracy →</a>
+        </div>
       </div>
     </section>
 
     <!-- TAB 2: HISTORY (Activity Log + Search) -->
     <section id="tab-history" class="panel hidden">
       <div class="panel-header">
-        <h2 class="panel-title">Patrol History &amp; Search</h2>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <h2 class="panel-title">Patrol History &amp; Search</h2>
+          <span class="pill-muted" id="history-dataset-pill">Searching: Simulated patrol day</span>
+        </div>
         <label style="font-size:13px;color:var(--text-muted);display:flex;align-items:center;gap:6px;cursor:pointer;">
           <input type="checkbox" id="show-tech-toggle" onchange="renderHistory()" />
           Show technical IDs
@@ -564,7 +632,10 @@
     <!-- TAB 3: ASK -->
     <section id="tab-ask" class="panel hidden">
       <div class="panel-header">
-        <h2 class="panel-title">Ask About This Patrol</h2>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <h2 class="panel-title">Ask About This Patrol</h2>
+          <span class="pill-muted" id="ask-dataset-pill">Answering from: Simulated patrol day</span>
+        </div>
         <span class="pill-muted">Keyword &amp; FTS5 index search (no LLM)</span>
       </div>
       <p style="margin-top:0;font-size:13px;color:var(--text-muted);">
@@ -622,6 +693,7 @@
     const SEVERITY_LABEL = { CRITICAL: "Critical", HIGH: "High", MEDIUM: "Medium", LOW: "Low" };
 
     let propertyData = null;
+    let currentDataset = "simulated";
     let framesData = [];
     let alertsData = [];
     let suppressedData = [];
@@ -629,6 +701,43 @@
     let replayIndex = 0;
     let playTimer = null;
     const trySessionId = "owner_" + Math.random().toString(36).slice(2, 10);
+
+    function datasetMeta(ds) {
+      return ds === "video"
+        ? {
+            label: "Real drone video",
+            heroBadge: "Real drone video (property.mp4) • Daytime clip, simulated orbiting telemetry",
+            replayNote: "Source: Real drone video (telemetry simulated)",
+          }
+        : {
+            label: "Simulated patrol day",
+            heroBadge: "Simulated patrol day • Scripted day & night events, simulated telemetry",
+            replayNote: "Source: Simulated patrol day (events & telemetry simulated)",
+          };
+    }
+
+    function updateDatasetUI() {
+      const m = datasetMeta(currentDataset);
+      document.getElementById("ds-btn-simulated").classList.toggle("active", currentDataset === "simulated");
+      document.getElementById("ds-btn-video").classList.toggle("active", currentDataset === "video");
+      document.getElementById("hero-dataset-badge").textContent = m.heroBadge;
+      document.getElementById("replay-source-note").textContent = m.replayNote;
+      document.getElementById("history-dataset-pill").textContent = `Searching: ${m.label}`;
+      document.getElementById("ask-dataset-pill").textContent = `Answering from: ${m.label}`;
+    }
+
+    function selectDataset(ds) {
+      if (ds !== "simulated" && ds !== "video") return;
+      if (currentDataset === ds) return;
+      stopPlay();
+      currentDataset = ds;
+      document.getElementById("search-input").value = "";
+      const askBox = document.getElementById("ask-result");
+      askBox.className = "empty-state";
+      askBox.innerHTML = `<strong>Ask a question to inspect ${esc(datasetMeta(ds).label.toLowerCase())}</strong>Answers cite the matching sightings so you can verify them on the map.`;
+      updateDatasetUI();
+      loadAll();
+    }
 
     function esc(str) {
       return String(str ?? "")
@@ -675,12 +784,14 @@
 
     async function loadAll() {
       document.getElementById("error-banner").classList.add("hidden");
+      updateDatasetUI();
+      const qs = `dataset=${encodeURIComponent(currentDataset)}`;
       try {
         const [propRes, sumRes, framesRes, alertsRes] = await Promise.all([
           fetch("/api/property"),
-          fetch("/api/summary"),
-          fetch("/api/frames"),
-          fetch("/api/alerts?include_suppressed=true"),
+          fetch(`/api/summary?${qs}`),
+          fetch(`/api/frames?${qs}`),
+          fetch(`/api/alerts?${qs}&include_suppressed=true`),
         ]);
         if (!propRes.ok || !sumRes.ok || !framesRes.ok || !alertsRes.ok) {
           throw new Error("Server returned an unexpected status.");
@@ -847,6 +958,19 @@
       slider.value = replayIndex;
 
       const f = framesData[replayIndex];
+      const photoWrap = document.getElementById("replay-photo-wrap");
+      const photoEl = document.getElementById("replay-photo");
+      const aiSeenEl = document.getElementById("replay-ai-seen");
+      if (f.image_url) {
+        photoWrap.classList.remove("hidden");
+        photoEl.src = f.image_url;
+        const objs = (f.objects || []).map(o => [o.color, o.object_type, o.activity ? `(${o.activity})` : ""].filter(Boolean).join(" "));
+        aiSeenEl.textContent = objs.length ? `AI saw: ${objs.join(", ")}` : "AI saw: no vehicles or people";
+      } else {
+        photoWrap.classList.add("hidden");
+      }
+      document.getElementById("replay-tel-pill").textContent =
+        f.telemetry?.source ? `Telemetry: ${f.telemetry.source}` : "Telemetry: none";
       document.getElementById("replay-caption").textContent = f.log_line;
       document.getElementById("replay-zone-pill").textContent = zoneLabel(f.zone);
       document.getElementById("replay-time").textContent = fmtTime(f.timestamp);
@@ -910,7 +1034,8 @@
 
     async function runHistorySearch() {
       const q = document.getElementById("search-input").value.trim();
-      const url = q ? `/api/events?q=${encodeURIComponent(q)}` : "/api/events";
+      const base = `/api/events?dataset=${encodeURIComponent(currentDataset)}`;
+      const url = q ? `${base}&q=${encodeURIComponent(q)}` : base;
       try {
         historyItems = await fetch(url).then(r => r.json());
         renderHistory();
@@ -945,12 +1070,14 @@
         const res = await fetch("/api/ask", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ question: q }),
+          body: JSON.stringify({ question: q, dataset: currentDataset }),
         }).then(r => r.json());
         const cits = res.citations || [];
+        const usedLabel = res.dataset_label || datasetMeta(currentDataset).label;
         box.className = "";
         box.innerHTML = `
           <div style="padding:14px 16px;background:var(--surface-muted);border-radius:10px;border:1px solid var(--border);">
+            <div style="margin-bottom:6px;"><span class="pill-muted">Answered from: ${esc(usedLabel)}</span></div>
             <div style="font-size:15px;font-weight:600;margin-bottom:8px;">${esc(res.answer)}</div>
             ${cits.length ? `
               <div style="font-size:13px;color:var(--text-muted);margin-bottom:6px;">Supporting sightings:</div>
@@ -1084,13 +1211,18 @@
       box.innerHTML = `<strong>Session reset</strong>Pick a preset above or enter a new sighting.`;
     }
 
+    const initParams = new URLSearchParams(window.location.search);
+    const initDs = initParams.get("dataset");
+    if (initDs === "video" || initDs === "simulated") {
+      currentDataset = initDs;
+    }
+
     loadAll().then(() => {
-      const params = new URLSearchParams(window.location.search);
-      const tab = params.get("tab");
+      const tab = initParams.get("tab");
       if (tab && ["overview", "history", "ask", "try"].includes(tab)) {
         switchTab(tab);
       }
-      const why = params.get("why");
+      const why = initParams.get("why");
       if (why !== null) {
         const el = document.getElementById("why-" + why);
         if (el) el.classList.remove("hidden");

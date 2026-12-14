@@ -22,26 +22,31 @@ load_dotenv()
 
 DEFAULT_CACHE_DIR = Path(__file__).resolve().parent.parent / "data" / "cache"
 
-VISION_PROMPT_VERSION = "vision-v1"
+VISION_PROMPT_VERSION = "vision-v2"
 TEXT_PROMPT_VERSION = "try-text-v2"
+SUMMARY_PROMPT_VERSION = "summary-v1"
 
 VISION_SYSTEM_PROMPT = (
-    "You are Watchkeeper's drone perception module. Inspect the aerial image and return STRICT JSON ONLY "
-    "(no markdown fences, no prose) matching this schema:\n"
+    "You are Watchkeeper's drone perception module. The drone may be circling/orbiting a property (moving camera). "
+    "Do NOT treat camera movement as vehicle movement: parked cars in driveways, yards, or along the street are 'stationary'. "
+    "Only use 'moving' if a vehicle or person is clearly traveling on its own. "
+    "Do NOT assume a fixed overhead camera: assign zone_cue based on where the detected object actually is in view. "
+    "Inspect the image and return STRICT JSON ONLY (no markdown fences, no prose) matching this schema:\n"
     "{\n"
     '  "objects": [\n'
     "    {\n"
     '      "object_type": "car | truck | van | person | motorcycle | smoke | fire | package | unknown",\n'
     '      "color": "string or null",\n'
     '      "make_model": "string or null",\n'
-    '      "activity": "moving | stationary | entering | lingering | rising | spotted",\n'
+    '      "activity": "stationary | moving | entering | lingering | rising | spotted",\n'
     '      "zone_cue": "main_gate | driveway | garage | courtyard | perimeter | restricted_zone | road | null",\n'
     '      "confidence": 0.0 to 1.0,\n'
     '      "bbox": [x1, y1, x2, y2] normalized 0..1 or null\n'
     "    }\n"
     "  ]\n"
     "}\n"
-    "List up to 5 most prominent objects clearly visible. If none are clearly visible, return {\"objects\": []}."
+    "List up to 5 prominent security-relevant objects clearly visible. Do NOT invent people or vehicles. "
+    'If none are clearly visible, return {"objects": []}.'
 )
 
 TRY_TEXT_PROMPT = (
@@ -375,3 +380,41 @@ class ModelAdapter:
             source_type=SourceType.TEXT,
             parser_used="keyword_fallback",
         )
+
+    def summarize_patrol(self, log_lines: list[str], alert_summaries: list[str]) -> tuple[str, str]:
+        """Generate and cache a one-sentence plain-English AI summary of the patrol."""
+        payload = json.dumps({"logs": log_lines, "alerts": alert_summaries}, sort_keys=True)
+        key = compute_cache_key(payload.encode("utf-8"), self.primary_model, SUMMARY_PROMPT_VERSION)
+        cached = self._read_cache(key)
+        if cached and cached.get("summary"):
+            return str(cached["summary"]), str(cached.get("provider", self.primary_model))
+
+        prompt = (
+            "Write ONE concise plain-English sentence summarizing this daytime/patrol drone inspection for a property owner. "
+            "Mention what was actually seen (e.g., parked vehicles, empty yard) and whether any alerts fired. "
+            "Do NOT say the word 'frames', do NOT invent people or night events, and return JSON {\"summary\": \"...\"}.\n\n"
+            f"Sightings:\n- " + "\n- ".join(log_lines or ["None"]) + "\nAlerts:\n- " + "\n- ".join(alert_summaries or ["None"])
+        )
+        if os.environ.get("GEMINI_API_KEY", "").strip():
+            try:
+                raw_text, latency_ms = self._call_gemini(prompt, model=self.primary_model, max_attempts=2, timeout_s=12.0)
+                data = json.loads(_strip_json_fences(raw_text))
+                summary = str(data.get("summary", "")).strip()
+                if summary:
+                    self._write_cache(
+                        key,
+                        {
+                            "provider": self.primary_model,
+                            "prompt_version": SUMMARY_PROMPT_VERSION,
+                            "latency_ms": round(latency_ms, 1),
+                            "summary": summary,
+                        },
+                    )
+                    return summary, self.primary_model
+            except Exception:
+                pass
+
+        # Deterministic offline fallback
+        if not alert_summaries:
+            return "Daytime aerial patrol around the property showed routine parked surroundings with no security alerts.", "deterministic_fallback"
+        return f"Patrol noted {len(alert_summaries)} alert(s): {'; '.join(alert_summaries)}.", "deterministic_fallback"

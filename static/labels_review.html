@@ -3,60 +3,163 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Watchkeeper — Video Labels Inspection (Early Motorway Experiment)</title>
+  <title>Watchkeeper — Verify What the AI Saw</title>
   <style>
     body { margin: 0; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f8fafc; color: #0f172a; line-height: 1.5; }
-    .container { max-width: 1120px; margin: 0 auto; padding: 20px; }
-    .banner { background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; border-radius: 10px; padding: 14px 16px; margin-bottom: 18px; font-size: 14px; }
-    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; margin-bottom: 14px; display: grid; grid-template-columns: 320px 1fr; gap: 16px; align-items: start; }
-    @media (max-width: 760px) { .card { grid-template-columns: 1fr; } }
+    .container { max-width: 1120px; margin: 0 auto; padding: 20px 20px 40px; }
+    .summary-bar { position: sticky; top: 10px; z-index: 10; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 14px 18px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; box-shadow: 0 4px 12px rgba(15,23,42,0.06); }
+    .stat-group { display: flex; gap: 18px; flex-wrap: wrap; }
+    .stat { font-size: 13px; color: #475569; }
+    .stat strong { display: block; font-size: 20px; color: #0f172a; }
+    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin-bottom: 16px; display: grid; grid-template-columns: 360px 1fr; gap: 18px; align-items: start; }
+    @media (max-width: 820px) { .card { grid-template-columns: 1fr; } }
     img { width: 100%; border-radius: 8px; border: 1px solid #cbd5e1; display: block; }
-    .fid { font-weight: 700; font-size: 15px; margin-bottom: 6px; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 13px; }
-    .box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; }
-    .warn { color: #b45309; font-weight: 600; }
-    .ok { color: #0f766e; font-weight: 600; }
+    .ai-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; font-size: 13px; margin-bottom: 12px; }
+    .tick-box { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; font-size: 13px; display: grid; gap: 10px; }
+    .checks { display: flex; gap: 12px; flex-wrap: wrap; }
+    label.chk { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-weight: 500; }
+    input[type="number"] { width: 64px; padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; }
+    .btn { padding: 7px 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #ffffff; font-weight: 600; cursor: pointer; font-size: 13px; }
+    .btn:hover { background: #f1f5f9; }
     a { color: #2563eb; text-decoration: none; font-weight: 600; }
   </style>
 </head>
 <body>
   <div class="container">
-    <p><a href="/">← Back to Dashboard</a></p>
-    <h1 style="margin:0 0 8px;">Video Frame Labels Inspection</h1>
-    <div class="banner" id="clip-note">Loading early motorway experiment...</div>
-    <div id="list"></div>
+    <p><a href="/?dataset=video">← Back to Dashboard</a></p>
+    <h1 style="margin:0 0 6px;">Verify What the AI Saw</h1>
+    <p id="clip-desc" style="margin:0 0 14px;color:#475569;font-size:14px;">Loading property frames...</p>
+    <div id="readonly-banner" style="display:none;background:#fef3c7;border:1px solid #fde68a;color:#92400e;border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:13px;font-weight:600;">
+      Read-only public view — accuracy ticks can only be saved locally on the owner's computer and committed in data/property_human_ticks.json.
+    </div>
+
+    <div class="summary-bar">
+      <div class="stat-group">
+        <div class="stat">Frames ticked<strong id="m-ticked">0 / 0</strong></div>
+        <div class="stat">Accuracy (your ticks)<strong id="m-acc">—</strong></div>
+        <div class="stat">Missed objects<strong id="m-missed">0</strong></div>
+        <div class="stat">Invented objects<strong id="m-invented">0</strong></div>
+      </div>
+      <button class="btn" id="clear-ticks-btn" onclick="clearAllTicks()">Clear my ticks</button>
+    </div>
+
+    <div id="frames-list"></div>
   </div>
+
   <script>
-    fetch("/api/video-labels-review").then(r => r.json()).then(data => {
-      document.getElementById("clip-note").innerHTML =
-        `<strong>${data.note}</strong><br>Clip: ${data.clip}. Hand-labelled by AI from visual inspection before running the model. ` +
-        `Note: <code>obj_acc</code> / <code>color_acc</code> count a hit if <em>at least one</em> expected type/colour matches (see missed <code>van</code> on vf_006 and vf_012).`;
-      document.getElementById("list").innerHTML = data.items.map(it => {
-        const missed = (it.expected_types || []).filter(t => !(it.pred_types || []).includes(t));
+    const REAL_OPTIONS = ["Car", "Truck / Van", "Person", "Smoke / Fire", "Nothing / Empty"];
+    let stateByFrame = {};
+    let canEditTicks = false;
+
+    function updateMetricsUI(m) {
+      document.getElementById("m-ticked").textContent = `${m.frames_ticked} / ${m.total_frames}`;
+      document.getElementById("m-acc").textContent =
+        m.accuracy === null ? "Not rated yet" : `${Math.round(m.accuracy * 100)}% (${m.right_count}/${m.frames_ticked})`;
+      document.getElementById("m-missed").textContent = m.missed_objects;
+      document.getElementById("m-invented").textContent = m.invented_objects;
+    }
+
+    async function saveTick(fid) {
+      const card = document.getElementById("card-" + fid);
+      const really = [...card.querySelectorAll('input[name="real-' + fid + '"]:checked')].map(el => el.value);
+      const verdictEl = card.querySelector('input[name="verdict-' + fid + '"]:checked');
+      const missed = Number(card.querySelector('input[name="missed-' + fid + '"]').value || 0);
+      const invented = Number(card.querySelector('input[name="invented-' + fid + '"]').value || 0);
+      const payload = {
+        frame_id: fid,
+        really_there: really,
+        verdict: verdictEl ? verdictEl.value : null,
+        missed_count: Math.max(0, missed),
+        invented_count: Math.max(0, invented),
+      };
+      const resp = await fetch("/api/video-review/ticks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        alert(err.detail || "Cannot save ticks on a read-only deployment.");
+        loadReview();
+        return;
+      }
+      const res = await resp.json();
+      updateMetricsUI(res.metrics);
+    }
+
+    async function clearAllTicks() {
+      const resp = await fetch("/api/video-review/ticks", { method: "DELETE" });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        alert(err.detail || "Cannot clear ticks on a read-only deployment.");
+        return;
+      }
+      const res = await resp.json();
+      updateMetricsUI(res.metrics);
+      loadReview();
+    }
+
+    async function loadReview() {
+      const data = await fetch("/api/video-labels-review").then(r => r.json());
+      canEditTicks = Boolean(data.can_edit);
+      document.getElementById("readonly-banner").style.display = canEditTicks ? "none" : "block";
+      const clearBtn = document.getElementById("clear-ticks-btn");
+      if (clearBtn) clearBtn.style.display = canEditTicks ? "inline-block" : "none";
+      const disabledAttr = canEditTicks ? "" : "disabled";
+      document.getElementById("clip-desc").textContent =
+        `${data.clip}. ${canEditTicks ? "Tick what is really in each photo and whether the AI got it right—accuracy is calculated strictly from your ticks." : "Showing the owner's verified ticks and accuracy calculated strictly from those ticks."}`;
+      updateMetricsUI(data.metrics);
+
+      document.getElementById("frames-list").innerHTML = data.items.map(it => {
+        const tick = it.human_tick || { really_there: [], verdict: null, missed_count: 0, invented_count: 0 };
+        const objs = (it.ai_objects || []).map(o =>
+          `<li>${[o.color, o.object_type].filter(Boolean).join(" ")} — <em>${o.activity}</em> at <code>${o.zone_cue || "unknown"}</code> (conf ${Number(o.confidence).toFixed(2)})</li>`
+        ).join("");
         return `
-          <div class="card">
-            <img src="${it.image_url}" alt="${it.frame_id}" loading="lazy" />
+          <div class="card" id="card-${it.frame_id}">
+            <img src="${it.image_url}" alt="${it.frame_id}" />
             <div>
-              <div class="fid">${it.frame_id} (${it.video_time_s}s) — ${it.notes}</div>
-              <div class="grid">
-                <div class="box">
-                  <strong>Hand Label (video_labels.json)</strong><br>
-                  Present: ${it.expected_present}<br>
-                  Types: ${(it.expected_types || []).join(", ") || "none"}<br>
-                  Colours: ${(it.expected_colors || []).join(", ") || "none"}
+              <div style="font-weight:700;font-size:15px;margin-bottom:8px;">
+                ${it.frame_id} • ${it.video_time_s ?? "?"}s • Zone: ${it.zone}
+              </div>
+              <div class="ai-box">
+                <strong>What the AI saw (${it.parser_used}):</strong>
+                ${objs ? `<ul style="margin:6px 0 0;padding-left:18px;">${objs}</ul>` : `<div style="margin-top:4px;">No objects detected.</div>`}
+              </div>
+              <div class="tick-box">
+                <div>
+                  <strong>1. What is really in this frame?</strong>
+                  <div class="checks" style="margin-top:6px;">
+                    ${REAL_OPTIONS.map(opt => `
+                      <label class="chk">
+                        <input type="checkbox" name="real-${it.frame_id}" value="${opt}" ${tick.really_there.includes(opt) ? "checked" : ""} ${disabledAttr} onchange="saveTick('${it.frame_id}')" />
+                        ${opt}
+                      </label>
+                    `).join("")}
+                  </div>
                 </div>
-                <div class="box">
-                  <strong>Gemini 3.5 Flash-Lite Prediction</strong><br>
-                  Types: ${(it.pred_types || []).join(", ") || "none"}<br>
-                  Colours: ${(it.pred_colors || []).join(", ") || "none"}<br>
-                  Overlap check: <span class="${it.obj_ok ? "ok" : "warn"}">${it.obj_ok ? "HIT" : "MISS"}</span>
-                  ${missed.length ? `<br><span class="warn">Missed expected type: ${missed.join(", ")}</span>` : ""}
+                <div class="checks" style="align-items:center;">
+                  <strong>2. Did the AI get it right?</strong>
+                  <label class="chk">
+                    <input type="radio" name="verdict-${it.frame_id}" value="right" ${tick.verdict === "right" ? "checked" : ""} ${disabledAttr} onchange="saveTick('${it.frame_id}')" />
+                    AI got it right
+                  </label>
+                  <label class="chk">
+                    <input type="radio" name="verdict-${it.frame_id}" value="wrong" ${tick.verdict === "wrong" ? "checked" : ""} ${disabledAttr} onchange="saveTick('${it.frame_id}')" />
+                    AI got it wrong
+                  </label>
+                </div>
+                <div class="checks" style="align-items:center;">
+                  <label class="chk">Missed objects: <input type="number" min="0" name="missed-${it.frame_id}" value="${tick.missed_count || 0}" ${disabledAttr} onchange="saveTick('${it.frame_id}')" /></label>
+                  <label class="chk">Invented objects: <input type="number" min="0" name="invented-${it.frame_id}" value="${tick.invented_count || 0}" ${disabledAttr} onchange="saveTick('${it.frame_id}')" /></label>
                 </div>
               </div>
             </div>
           </div>`;
       }).join("");
-    });
+    }
+
+    loadReview();
   </script>
 </body>
 </html>

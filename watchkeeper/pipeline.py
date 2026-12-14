@@ -78,12 +78,14 @@ class WatchkeeperPipeline:
         match_label: Optional[MatchConfidenceLabel] = None
 
         if self.memory is not None and fused.observation.objects:
-            match_res = self.memory.match_or_register(fused.observation.objects[0], fused.zone, fused.timestamp)
-            self.db.save_entity(match_res.entity)
-            entity_id_override = match_res.entity.entity_id
-            visit_count_override = match_res.visit_count_today
-            memory_note = match_res.memory_note
-            match_label = match_res.match_label
+            for idx_obj, det_obj in enumerate(fused.observation.objects):
+                match_res = self.memory.match_or_register(det_obj, fused.zone, fused.timestamp)
+                self.db.save_entity(match_res.entity)
+                if idx_obj == 0:
+                    entity_id_override = match_res.entity.entity_id
+                    visit_count_override = match_res.visit_count_today
+                    memory_note = match_res.memory_note
+                    match_label = match_res.match_label
 
         explicit_dur = frame_input.duration_seconds
         if (
@@ -149,7 +151,14 @@ class WatchkeeperPipeline:
             for obj in fused.observation.objects:
                 label = " ".join(p for p in [obj.color, obj.make_model or obj.object_type] if p)
                 inside.add(label)
-                visit_counts[label] = visit_counts.get(label, 0) + 1
+                if self.memory is None:
+                    # Without EntityMemory, track unique visit count per label rather than raw frame count
+                    visit_counts.setdefault(label, 1)
+
+        if self.memory is not None:
+            for ent in self.memory.entities.values():
+                if ent.match_status != MatchConfidenceLabel.POSSIBLY_THE_SAME:
+                    visit_counts[ent.display_name] = max(visit_counts.get(ent.display_name, 0), ent.visit_count_today)
 
         open_alerts = [
             a["alert_id"]
