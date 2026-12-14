@@ -18,6 +18,7 @@ from watchkeeper import __version__
 from watchkeeper.db import WatchkeeperDB
 from watchkeeper.pipeline import WatchkeeperPipeline
 from watchkeeper.schemas import FrameInput, TelemetryPoint
+from watchkeeper.telemetry import PropertyMap
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_SEED_DB = BASE_DIR / "data" / "seed.db"
@@ -62,6 +63,10 @@ class TryFrameRequest(BaseModel):
     video_link_ok: bool = True
 
 
+class AskRequest(BaseModel):
+    question: str
+
+
 ZONE_CENTROIDS = {
     "main_gate": (50.0, 10.0),
     "driveway": (50.0, 35.0),
@@ -89,6 +94,55 @@ def health() -> dict[str, Any]:
     }
 
 
+def _build_plain_summary(alerts: list[dict[str, Any]], suppressed: list[dict[str, Any]], frames: list[dict[str, Any]]) -> tuple[str, str]:
+    n = len(alerts)
+    if n == 0:
+        headline = "All clear — nothing needs your attention"
+    elif n == 1:
+        headline = "1 thing needs your attention"
+    else:
+        headline = f"{n} things need your attention"
+
+    if not frames:
+        return headline, "No patrol activity has been recorded yet."
+
+    clause_map = {
+        "R1_night_gate_loitering": "someone lingered at the main gate after midnight",
+        "R2_night_unknown_vehicle_inside": "an unfamiliar vehicle entered the property at night",
+        "R3_repeat_unknown_vehicle_same_day": "an unfamiliar truck returned later in the day",
+        "R4_person_perimeter_or_restricted": "someone was spotted in a restricted area",
+        "R5_stationary_vehicle_gate_or_garage": "a vehicle stayed parked near the gate or garage",
+        "R6_smoke_or_fire": "possible smoke or fire was spotted",
+        "R7_drone_safety_telemetry": "the drone flagged a safety telemetry issue",
+    }
+    phrases: list[str] = []
+    for a in alerts:
+        phrase = clause_map.get(a["rule_id"], a["title"].lower())
+        if phrase not in phrases:
+            phrases.append(phrase)
+
+    if not phrases:
+        base = "Routine patrol activity was observed across the property"
+    elif len(phrases) == 1:
+        base = phrases[0].capitalize()
+    elif len(phrases) == 2:
+        base = f"{phrases[0].capitalize()} and {phrases[1]}"
+    else:
+        base = f"{phrases[0].capitalize()}, {', '.join(phrases[1:-1])}, and {phrases[-1]}"
+
+    if suppressed:
+        base += ", while known resident or delivery visits were cleared automatically."
+    else:
+        base += "."
+    return headline, base
+
+
+@app.get("/api/property")
+def get_property() -> dict[str, Any]:
+    pmap = PropertyMap()
+    return {"property": pmap.property_meta, "zones": pmap.zones}
+
+
 @app.get("/api/summary")
 def get_summary() -> dict[str, Any]:
     db = _get_seed_db()
@@ -97,16 +151,48 @@ def get_summary() -> dict[str, Any]:
         alerts = db.get_alerts(include_suppressed=False)
         suppressed = [a for a in db.get_alerts(include_suppressed=True) if a["status"] == "SUPPRESSED"]
         state = db.get_site_state()
-        high_or_crit = sum(1 for a in alerts if a["severity"] in {"HIGH", "CRITICAL"})
-        summary = (
-            f"Analyzed {len(frames)} patrol frames across Oakridge Estate: "
-            f"{len(alerts)} active alert(s) ({high_or_crit} high/critical) and {len(suppressed)} known-entity suppression(s)."
-        )
+        headline, summary = _build_plain_summary(alerts, suppressed, frames)
         return {
+            "headline": headline,
             "summary": summary,
             "site_state": state.model_dump(mode="json"),
             "active_alerts": len(alerts),
             "suppressed_alerts": len(suppressed),
+        }
+    finally:
+        db.close()
+
+
+@app.post("/api/ask")
+def ask_question(payload: AskRequest) -> dict[str, Any]:
+    q = payload.question.strip()
+    if not q:
+        raise HTTPException(status_code=400, detail="Question cannot be empty.")
+
+    db = _get_seed_db()
+    try:
+        q_low = q.lower()
+        frames = db.get_frames()
+        if "what objects" in q_low or "objects were" in q_low:
+            seen: dict[str, list[str]] = {}
+            for f in frames:
+                for obj in f.get("objects", []):
+                    label = " ".join(p for p in [obj.get("color"), obj.get("make_model") or obj.get("object_type")] if p)
+                    seen.setdefault(label, []).append(f["frame_id"])
+            if not seen:
+                return {"answer": "No objects were detected in the recorded patrol.", "citations": []}
+            desc = ", ".join(f"{label} ({len(fids)} sighting{'s' if len(fids) > 1 else ''})" for label, fids in seen.items())
+            cits = [{"frame_id": f["frame_id"], "timestamp": f["timestamp"], "log_line": f["log_line"]} for f in frames if f.get("objects")]
+            return {"answer": f"Observed across the patrol: {desc}.", "citations": cits}
+
+        matches = db.query_events(q=q)
+        if not matches:
+            return {"answer": "No matching evidence found in the patrol records.", "citations": []}
+        lines = [f"{m['log_line']}" for m in matches[:4]]
+        cits = [{"frame_id": m["frame_id"], "timestamp": m["timestamp"], "log_line": m["log_line"]} for m in matches]
+        return {
+            "answer": f"Found {len(matches)} matching patrol event(s): " + " ".join(lines),
+            "citations": cits,
         }
     finally:
         db.close()

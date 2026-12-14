@@ -46,6 +46,24 @@ def test_api_health_seed_and_isolated_try_sessions() -> None:
     assert r_health.json()["status"] == "ok"
     assert r_health.json()["seed_loaded"] is True
 
+    r_prop = client.get("/api/property")
+    assert r_prop.status_code == 200
+    assert "main_gate" in r_prop.json()["zones"]
+
+    r_sum = client.get("/api/summary")
+    assert r_sum.status_code == 200
+    assert r_sum.json()["headline"] == "3 things need your attention"
+    assert "frame" not in r_sum.json()["summary"].lower()
+
+    r_ask = client.post("/api/ask", json={"question": "What objects were in the video?"})
+    assert r_ask.status_code == 200
+    assert "Ford F150" in r_ask.json()["answer"]
+    assert len(r_ask.json()["citations"]) >= 1
+
+    r_ask_none = client.post("/api/ask", json={"question": "helicopter"})
+    assert r_ask_none.status_code == 200
+    assert "No matching evidence" in r_ask_none.json()["answer"]
+
     r_truck = client.get("/api/events", params={"q": "show all truck events"})
     assert r_truck.status_code == 200
     assert len(r_truck.json()) >= 1

@@ -3,118 +3,1088 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Watchkeeper — Drone Security Analyst Agent (Phase 1 Skeleton)</title>
+  <title>Watchkeeper — Property Security Analyst</title>
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; }
-    header { padding: 16px 24px; background: #1e293b; border-bottom: 1px solid #334155; display: flex; justify-content: space-between; align-items: center; }
-    .badge { background: #0ea5e9; color: #0f172a; padding: 3px 10px; border-radius: 999px; font-weight: 600; font-size: 12px; }
-    main { max-width: 1120px; margin: 20px auto; padding: 0 16px; display: grid; gap: 16px; }
-    .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 16px; }
-    h2 { margin-top: 0; font-size: 16px; color: #93c5fd; }
-    .sev-CRITICAL { color: #f87171; font-weight: 700; }
-    .sev-HIGH { color: #fb923c; font-weight: 700; }
-    .sev-MEDIUM { color: #facc15; font-weight: 700; }
-    .sev-LOW { color: #38bdf8; font-weight: 700; }
-    .suppressed { opacity: 0.65; }
-    .row { padding: 8px 0; border-bottom: 1px solid #334155; font-size: 14px; }
-    .row:last-child { border-bottom: none; }
-    input, select, button { padding: 8px 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #e2e8f0; }
-    button { background: #2563eb; border-color: #2563eb; cursor: pointer; font-weight: 600; }
-    .controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-muted: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --red: #dc2626;
+      --red-dark: #b91c1c;
+      --red-soft: #fef2f2;
+      --amber: #d97706;
+      --amber-text: #92400e;
+      --amber-soft: #fef3c7;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 20px 20px 40px;
+    }
+
+    /* Top Header & Status */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      display: inline-block;
+    }
+
+    .conn-pill {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .headline {
+      margin: 0 0 6px;
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .summary-line {
+      margin: 0;
+      font-size: 15px;
+      color: var(--text-muted);
+      max-width: 780px;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 9px 15px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:hover { background: var(--surface-muted); }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .btn-primary:hover { background: #1d4ed8; border-color: #1d4ed8; }
+    .btn-sm { padding: 6px 11px; font-size: 13px; }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 20px;
+      overflow-x: auto;
+      padding-bottom: 1px;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      padding: 10px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    /* Overview Grid */
+    .overview-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    @media (max-width: 900px) {
+      .container { padding: 12px 12px 28px; }
+      .overview-grid { grid-template-columns: minmax(0, 1fr); }
+      .headline { font-size: 22px; }
+      .hero { padding: 14px; }
+      .panel { padding: 14px; }
+      .panel-header { flex-wrap: wrap; }
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    /* Alert Cards */
+    .alerts-stack { display: grid; gap: 12px; }
+
+    .alert-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left-width: 4px;
+      border-radius: 10px;
+      padding: 14px 16px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      transition: box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+    .alert-card:hover { box-shadow: 0 4px 10px rgba(15, 23, 42, 0.06); }
+    .alert-card.sev-CRITICAL { border-left-color: var(--red); background: #fffafa; }
+    .alert-card.sev-HIGH { border-left-color: var(--red); }
+    .alert-card.sev-MEDIUM { border-left-color: var(--amber); }
+    .alert-card.sev-LOW { border-left-color: #94a3b8; }
+
+    .alert-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+
+    .sev-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+    .sev-badge.CRITICAL { background: var(--red); color: #ffffff; border: 1.5px solid var(--red); }
+    .sev-badge.HIGH { background: #ffffff; color: var(--red-dark); border: 1.5px solid var(--red); }
+    .sev-badge.MEDIUM { background: var(--amber-soft); color: var(--amber-text); border: 1.5px solid var(--amber); }
+    .sev-badge.LOW { background: var(--surface-muted); color: var(--text-muted); border: 1px solid #cbd5e1; }
+
+    .alert-what {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text);
+      margin: 0;
+    }
+
+    .alert-meta {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .alert-action {
+      font-size: 14px;
+      color: var(--text);
+      background: var(--surface-muted);
+      border-radius: 8px;
+      padding: 9px 12px;
+      margin-bottom: 8px;
+    }
+    .alert-action strong { color: var(--text); }
+
+    .card-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .link-btn {
+      background: none;
+      border: none;
+      padding: 2px 0;
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .link-btn:hover { text-decoration: underline; }
+
+    .why-box {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-muted);
+      display: grid;
+      gap: 4px;
+    }
+    .why-box code {
+      background: #e2e8f0;
+      color: var(--text);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 11px;
+    }
+
+    /* Map & Replay */
+    .map-wrap {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      margin-bottom: 12px;
+    }
+
+    svg.property-map {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 6px;
+      background: #ffffff;
+    }
+
+    .replay-caption {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text);
+      margin: 0 0 10px;
+      min-height: 22px;
+    }
+
+    .replay-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .replay-controls input[type="range"] {
+      flex: 1;
+      min-width: 0;
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .replay-time {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+      min-width: 52px;
+      text-align: right;
+    }
+
+    /* History, Ask, Try it */
+    .controls-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    input[type="text"], input[type="number"], select, textarea {
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 14px;
+      font-family: inherit;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: 2px solid rgba(37, 99, 235, 0.2);
+      border-color: var(--accent);
+    }
+
+    .chip-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .chip {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .chip:hover, .chip.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .history-item {
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .history-item:last-child { border-bottom: none; }
+
+    .pill-muted {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--surface-muted);
+      color: var(--text-muted);
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .preset-btn {
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .preset-btn:hover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    /* States: Loading, Empty, Error */
+    .skeleton {
+      height: 76px;
+      border-radius: 10px;
+      background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.2s infinite;
+    }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+    .empty-state {
+      text-align: center;
+      padding: 28px 16px;
+      border-radius: 10px;
+      background: var(--surface-muted);
+      color: var(--text-muted);
+    }
+    .empty-state strong { display: block; color: var(--text); font-size: 15px; margin-bottom: 4px; }
+
+    .error-banner {
+      background: var(--red-soft);
+      border: 1px solid #fecaca;
+      color: var(--red-dark);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
-  <header>
-    <div><strong>Watchkeeper</strong> — Drone Security Analyst Agent</div>
-    <span class="badge" id="status-badge">Loading...</span>
-  </header>
-  <main>
-    <div class="card">
-      <h2>Summary</h2>
-      <p id="summary-text">Loading summary...</p>
-    </div>
-
-    <div class="card">
-      <h2>Search Events (FTS5)</h2>
-      <div class="controls">
-        <input id="search-q" placeholder="e.g. show all truck events" style="flex:1; min-width:220px;" />
-        <button onclick="runSearch()">Search</button>
-        <button onclick="document.getElementById('search-q').value=''; runSearch();" style="background:#334155;border-color:#475569;">All</button>
+  <div class="container">
+    <div class="topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>Watchkeeper</span>
+        <span>•</span>
+        <span id="property-name">Oakridge Estate</span>
       </div>
-      <div id="events-list"></div>
+      <span class="conn-pill" id="conn-pill">Connecting...</span>
     </div>
 
-    <div class="card">
-      <h2>Alerts &amp; Suppressions</h2>
-      <div id="alerts-list"></div>
+    <div id="error-banner" class="error-banner hidden">
+      <span id="error-text">Could not load patrol data. The server may still be waking up.</span>
+      <button class="btn btn-sm" onclick="loadAll()">Retry</button>
     </div>
 
-    <div class="card">
-      <h2>Try It (Isolated Session)</h2>
-      <div class="controls">
-        <input id="try-text" placeholder="e.g. Person loitering at main gate" style="flex:1; min-width:220px;" />
-        <select id="try-zone">
-          <option value="main_gate">Main Gate</option>
-          <option value="garage">Garage</option>
-          <option value="driveway">Driveway</option>
-          <option value="restricted_zone">Restricted Zone</option>
-          <option value="perimeter">Perimeter</option>
-        </select>
-        <input id="try-time" value="2026-12-14T00:01:00Z" style="width:190px;" />
-        <input id="try-dur" type="number" placeholder="Duration (s)" value="90" style="width:110px;" />
-        <button onclick="submitTry()">Run Frame</button>
-        <button onclick="resetTry()" style="background:#334155;border-color:#475569;">Reset</button>
-      </div>
-      <pre id="try-out" style="background:#0f172a;padding:10px;border-radius:6px;overflow:auto;font-size:12px;">Submit a frame to test the pipeline.</pre>
-    </div>
-  </main>
-  <script>
-    const sessionId = "web_" + Math.random().toString(36).slice(2, 10);
-    async function loadInitial() {
-      const [h, s, a] = await Promise.all([
-        fetch("/health").then(r => r.json()),
-        fetch("/api/summary").then(r => r.json()),
-        fetch("/api/alerts?include_suppressed=true").then(r => r.json()),
-      ]);
-      document.getElementById("status-badge").textContent = h.status === "ok" ? `Online (${h.frames} frames)` : "Error";
-      document.getElementById("summary-text").textContent = s.summary;
-      document.getElementById("alerts-list").innerHTML = a.map(al => `
-        <div class="row ${al.status === 'SUPPRESSED' ? 'suppressed' : ''}">
-          <span class="sev-${al.severity}">[${al.severity}]</span>
-          <strong>${al.summary}</strong> (${al.rule_id})
-          <div>${al.suppressed_reason ? al.suppressed_reason : al.recommended_action}</div>
-          <small>Frames: ${al.frame_ids.join(", ")} | Dedup: ${al.dedup_count}</small>
+    <section class="hero">
+      <div class="hero-top">
+        <div>
+          <h1 class="headline" id="headline">Checking your property...</h1>
+          <p class="summary-line" id="summary-line">Loading the latest patrol summary.</p>
         </div>
-      `).join("") || "<p>No alerts.</p>";
-      await runSearch();
+        <button class="btn btn-primary" onclick="switchTab('try')">Try a scenario →</button>
+      </div>
+    </section>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="overview" onclick="switchTab('overview')">Overview</button>
+      <button class="tab-btn" data-tab="history" onclick="switchTab('history')">History</button>
+      <button class="tab-btn" data-tab="ask" onclick="switchTab('ask')">Ask</button>
+      <button class="tab-btn" data-tab="try" onclick="switchTab('try')">Try it</button>
+    </nav>
+
+    <!-- TAB 1: OVERVIEW -->
+    <section id="tab-overview" class="overview-grid">
+      <div class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Alerts &amp; Recommended Actions</h2>
+          <span class="pill-muted" id="handled-pill">0 handled automatically</span>
+        </div>
+        <div id="alerts-container" class="alerts-stack">
+          <div class="skeleton"></div>
+          <div class="skeleton"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Property Map &amp; Replay</h2>
+          <span class="pill-muted" id="replay-zone-pill">—</span>
+        </div>
+        <div class="map-wrap">
+          <svg id="property-map" class="property-map" viewBox="0 0 100 100" aria-label="Property map"></svg>
+        </div>
+        <p class="replay-caption" id="replay-caption">Loading patrol replay...</p>
+        <div class="replay-controls">
+          <button class="btn btn-primary btn-sm" id="play-btn" onclick="togglePlay()">▶ Play</button>
+          <input type="range" id="replay-slider" min="0" max="0" value="0" oninput="scrubTo(Number(this.value))" />
+          <span class="replay-time" id="replay-time">--:--</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: HISTORY (Activity Log + Search) -->
+    <section id="tab-history" class="panel hidden">
+      <div class="panel-header">
+        <h2 class="panel-title">Patrol History &amp; Search</h2>
+        <label style="font-size:13px;color:var(--text-muted);display:flex;align-items:center;gap:6px;cursor:pointer;">
+          <input type="checkbox" id="show-tech-toggle" onchange="renderHistory()" />
+          Show technical IDs
+        </label>
+      </div>
+      <div class="controls-row">
+        <input type="text" id="search-input" placeholder="Search activity (e.g. show all truck events)" style="flex:1;min-width:220px;" onkeydown="if(event.key==='Enter') runHistorySearch()" />
+        <button class="btn btn-primary" onclick="runHistorySearch()">Search</button>
+        <button class="btn" onclick="clearHistorySearch()">Show all</button>
+      </div>
+      <div class="chip-row">
+        <button class="chip" onclick="quickSearch('truck')">Trucks</button>
+        <button class="chip" onclick="quickSearch('person')">People</button>
+        <button class="chip" onclick="quickSearch('main gate')">Main Gate</button>
+        <button class="chip" onclick="quickSearch('garage')">Garage</button>
+        <button class="chip" onclick="quickSearch('restricted')">Restricted Area</button>
+      </div>
+      <div id="history-list"></div>
+    </section>
+
+    <!-- TAB 3: ASK -->
+    <section id="tab-ask" class="panel hidden">
+      <div class="panel-header">
+        <h2 class="panel-title">Ask About This Patrol</h2>
+      </div>
+      <div class="controls-row">
+        <input type="text" id="ask-input" placeholder="Ask a plain-English question (e.g. What objects were in the video?)" style="flex:1;min-width:220px;" onkeydown="if(event.key==='Enter') submitAsk()" />
+        <button class="btn btn-primary" onclick="submitAsk()">Ask</button>
+      </div>
+      <div class="chip-row">
+        <button class="chip" onclick="askPreset('What objects were in the video?')">What objects were in the video?</button>
+        <button class="chip" onclick="askPreset('Show all truck events')">Were there any trucks?</button>
+        <button class="chip" onclick="askPreset('main gate')">What happened at the main gate?</button>
+      </div>
+      <div id="ask-result" class="empty-state">
+        <strong>Ask a question to inspect patrol evidence</strong>
+        Answers cite the matching sightings so you can verify them on the map.
+      </div>
+    </section>
+
+    <!-- TAB 4: TRY IT -->
+    <section id="tab-try" class="panel hidden">
+      <div class="panel-header">
+        <h2 class="panel-title">Try a Scenario</h2>
+        <button class="btn btn-sm" onclick="resetTry()">Reset session</button>
+      </div>
+      <p style="margin-top:0;font-size:14px;color:var(--text-muted);">
+        Pick a quick preset or describe what the drone sees to watch Watchkeeper decide in an isolated session.
+      </p>
+
+      <div class="preset-grid">
+        <button class="preset-btn" onclick="runPreset('night_loiterer')">1. Night loiterer at gate</button>
+        <button class="preset-btn" onclick="runPreset('smoke')">2. Smoke in courtyard</button>
+        <button class="preset-btn" onclick="runPreset('resident_car')">3. Resident car at night</button>
+        <button class="preset-btn" onclick="runPreset('lookalike')">4. Lookalike of a resident's car</button>
+      </div>
+
+      <div class="controls-row">
+        <input type="text" id="try-text" placeholder="Describe sighting (e.g. Blue Ford F150 spotted at garage)" style="flex:2;min-width:220px;" />
+        <select id="try-zone"></select>
+        <input type="text" id="try-time" value="2026-12-14T00:01:00Z" style="width:190px;" aria-label="Timestamp (UTC)" />
+        <input type="number" id="try-dur" placeholder="Duration (sec)" style="width:130px;" />
+        <button class="btn btn-primary" onclick="submitTryCustom()">Run check</button>
+      </div>
+
+      <div id="try-result" class="empty-state">
+        <strong>No scenario run yet</strong>
+        Choose one of the 4 presets above or enter your own sighting.
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const SEVERITY_RANK = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
+    const SEVERITY_LABEL = { CRITICAL: "Critical", HIGH: "High", MEDIUM: "Medium", LOW: "Low" };
+
+    let propertyData = null;
+    let framesData = [];
+    let alertsData = [];
+    let suppressedData = [];
+    let historyItems = [];
+    let replayIndex = 0;
+    let playTimer = null;
+    const trySessionId = "owner_" + Math.random().toString(36).slice(2, 10);
+
+    function esc(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
     }
-    async function runSearch() {
-      const q = document.getElementById("search-q").value.trim();
-      const url = q ? `/api/events?q=${encodeURIComponent(q)}` : "/api/events";
-      const rows = await fetch(url).then(r => r.json());
-      document.getElementById("events-list").innerHTML = rows.map(f => `
-        <div class="row"><strong>${f.frame_id}</strong> — ${f.log_line} <small>(${f.telemetry_status})</small></div>
-      `).join("") || "<p>No matching events.</p>";
+
+    function fmtTime(iso) {
+      if (!iso) return "--:--";
+      const d = new Date(iso);
+      return isNaN(d.getTime()) ? String(iso) : d.toISOString().slice(11, 16);
     }
-    async function submitTry() {
-      const body = {
-        text: document.getElementById("try-text").value,
-        zone: document.getElementById("try-zone").value,
-        timestamp: document.getElementById("try-time").value,
-        duration_seconds: Number(document.getElementById("try-dur").value || 0),
+
+    function zoneLabel(zoneId) {
+      if (!zoneId) return "Unknown area";
+      const z = propertyData?.zones?.[zoneId];
+      if (z?.label) return z.label;
+      return zoneId.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+    }
+
+    function plainAlertTitle(alert) {
+      const map = {
+        R1_night_gate_loitering: "Person lingering at the main gate",
+        R2_night_unknown_vehicle_inside: "Unfamiliar vehicle inside at night",
+        R3_repeat_unknown_vehicle_same_day: "Same unfamiliar vehicle returned today",
+        R4_person_perimeter_or_restricted: "Person in restricted or perimeter area",
+        R5_stationary_vehicle_gate_or_garage: "Vehicle parked near gate or garage",
+        R6_smoke_or_fire: "Smoke or fire spotted",
+        R7_drone_safety_telemetry: "Drone safety alert",
       };
+      return map[alert.rule_id] || alert.title;
+    }
+
+    function switchTab(tab) {
+      ["overview", "history", "ask", "try"].forEach(t => {
+        document.getElementById("tab-" + t).classList.toggle("hidden", t !== tab);
+      });
+      document.querySelectorAll(".tab-btn").forEach(b => {
+        b.classList.toggle("active", b.dataset.tab === tab);
+      });
+    }
+
+    async function loadAll() {
+      document.getElementById("error-banner").classList.add("hidden");
+      try {
+        const [propRes, sumRes, framesRes, alertsRes] = await Promise.all([
+          fetch("/api/property"),
+          fetch("/api/summary"),
+          fetch("/api/frames"),
+          fetch("/api/alerts?include_suppressed=true"),
+        ]);
+        if (!propRes.ok || !sumRes.ok || !framesRes.ok || !alertsRes.ok) {
+          throw new Error("Server returned an unexpected status.");
+        }
+        propertyData = await propRes.json();
+        const summary = await sumRes.json();
+        framesData = await framesRes.json();
+        const allAlerts = await alertsRes.json();
+
+        alertsData = allAlerts
+          .filter(a => a.status !== "SUPPRESSED")
+          .sort((a, b) => (SEVERITY_RANK[a.severity] ?? 9) - (SEVERITY_RANK[b.severity] ?? 9));
+        suppressedData = allAlerts.filter(a => a.status === "SUPPRESSED");
+        historyItems = framesData;
+
+        document.getElementById("property-name").textContent = (propertyData.property?.name || "Oakridge Estate").replace(/\s*\(Simulated\)/i, "");
+        document.getElementById("conn-pill").textContent = "Online";
+        document.getElementById("headline").textContent = summary.headline;
+        document.getElementById("summary-line").textContent = summary.summary;
+        document.getElementById("handled-pill").textContent =
+          suppressedData.length === 1
+            ? "1 routine visit handled automatically"
+            : `${suppressedData.length} routine visits handled automatically`;
+
+        populateZoneSelect();
+        renderAlerts();
+        renderReplay(0);
+        renderHistory();
+      } catch (err) {
+        document.getElementById("conn-pill").textContent = "Offline";
+        document.getElementById("headline").textContent = "Unable to reach Watchkeeper";
+        document.getElementById("summary-line").textContent = "Check your connection or retry in a moment.";
+        document.getElementById("error-banner").classList.remove("hidden");
+        document.getElementById("alerts-container").innerHTML =
+          `<div class="empty-state"><strong>No patrol data loaded</strong>Click Retry above once the server responds.</div>`;
+      }
+    }
+
+    function populateZoneSelect() {
+      const sel = document.getElementById("try-zone");
+      const zones = propertyData?.zones || {};
+      sel.innerHTML = Object.entries(zones)
+        .map(([id, z]) => `<option value="${esc(id)}">${esc(z.label || id)}</option>`)
+        .join("");
+    }
+
+    function renderAlerts() {
+      const container = document.getElementById("alerts-container");
+      if (!alertsData.length) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <strong>All clear — nothing needs your attention</strong>
+            No active alerts were triggered during this patrol.
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = alertsData.map((a, idx) => {
+        const whyId = "why-" + idx;
+        const tel = a.telemetry_snapshot;
+        const telText = tel
+          ? `Drone at (${tel.x}, ${tel.y}), altitude ${tel.altitude_m}m, battery ${tel.battery_pct}%`
+          : "No telemetry attached (matched from visual zone cue)";
+        return `
+          <article class="alert-card sev-${esc(a.severity)}">
+            <div class="alert-head">
+              <span class="sev-badge ${esc(a.severity)}">${esc(SEVERITY_LABEL[a.severity] || a.severity)}</span>
+              <h3 class="alert-what">${esc(plainAlertTitle(a))}</h3>
+            </div>
+            <div class="alert-meta">${esc(zoneLabel(a.zone))} • ${esc(fmtTime(a.timestamp))} • ${esc(a.summary)}</div>
+            <div class="alert-action"><strong>What to do:</strong> ${esc(a.recommended_action)}</div>
+            <div class="card-footer">
+              <button class="link-btn" onclick="toggleWhy('${whyId}', this)">Why this alert? ▸</button>
+              <button class="link-btn" onclick="jumpToFrame('${esc(a.frame_ids?.[0] || "")}')">Show on map →</button>
+            </div>
+            <div id="${whyId}" class="why-box hidden">
+              <div><strong>Rule:</strong> <code>${esc(a.rule_id)}</code></div>
+              <div><strong>Evidence IDs:</strong> <code>${esc((a.frame_ids || []).join(", "))}</code> (seen ${esc(a.dedup_count)}x)</div>
+              <div><strong>Telemetry:</strong> ${esc(telText)}</div>
+              ${a.history_note ? `<div><strong>Context:</strong> ${esc(a.history_note)}</div>` : ""}
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    function toggleWhy(id, btn) {
+      const box = document.getElementById(id);
+      const open = box.classList.toggle("hidden");
+      btn.textContent = open ? "Why this alert? ▸" : "Why this alert? ▾";
+    }
+
+    function jumpToFrame(frameId) {
+      switchTab("overview");
+      const idx = framesData.findIndex(f => f.frame_id === frameId);
+      if (idx >= 0) renderReplay(idx);
+    }
+
+    function renderPropertyMap(activeFrame) {
+      const svg = document.getElementById("property-map");
+      if (!propertyData) return;
+      const bounds = propertyData.property?.bounds || { min_x: 0, max_x: 100, min_y: 0, max_y: 100 };
+      const w = bounds.max_x - bounds.min_x;
+      const h = bounds.max_y - bounds.min_y;
+      svg.setAttribute("viewBox", `${bounds.min_x} ${bounds.min_y} ${w} ${h}`);
+
+      const zones = Object.entries(propertyData.zones || {});
+      // Draw broad perimeter first, then inner/specific zones on top
+      zones.sort((a, b) => {
+        const areaA = (a[1].x_max - a[1].x_min) * (a[1].y_max - a[1].y_min);
+        const areaB = (b[1].x_max - b[1].x_min) * (b[1].y_max - b[1].y_min);
+        return areaB - areaA;
+      });
+
+      const activeZone = activeFrame?.zone;
+      let rectsHtml = "";
+      let labelsHtml = "";
+      for (const [id, z] of zones) {
+        const zw = z.x_max - z.x_min;
+        const zh = z.y_max - z.y_min;
+        const isActive = id === activeZone;
+        const fill = isActive
+          ? "#dbeafe"
+          : z.restricted
+            ? "#fef2f2"
+            : z.inside_property
+              ? "#f8fafc"
+              : "#f1f5f9";
+        const stroke = isActive ? "#2563eb" : z.restricted ? "#fca5a5" : "#cbd5e1";
+        const strokeW = isActive ? "1.1" : "0.6";
+        const dash = id === "perimeter" ? 'stroke-dasharray="2,1.5"' : "";
+        const labelX = id === "perimeter" ? z.x_min + 3.0 : z.x_min + zw / 2;
+        const labelY = id === "perimeter" ? z.y_min + 4.0 : id === "courtyard" ? z.y_max - 4.5 : z.y_min + 4.2;
+        const anchor = id === "perimeter" ? "start" : "middle";
+        const shortLabel = (z.label || id).replace("Restricted Tool Shed / Vault", "Restricted Shed");
+        rectsHtml += `<rect x="${z.x_min}" y="${z.y_min}" width="${zw}" height="${zh}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}" ${dash} rx="1.2" />`;
+        labelsHtml += `<text x="${labelX}" y="${labelY}" text-anchor="${anchor}" dominant-baseline="middle" font-size="2.7" font-weight="600" fill="${isActive ? "#1e40af" : "#475569"}">${esc(shortLabel)}</text>`;
+      }
+
+      let droneHtml = "";
+      if (activeFrame?.telemetry) {
+        const tx = activeFrame.telemetry.x;
+        const ty = activeFrame.telemetry.y;
+        const droneLabelY = ty < 16 ? ty + 5.6 : ty - 4.4;
+        droneHtml += `<circle cx="${tx}" cy="${ty}" r="4.8" fill="rgba(37,99,235,0.18)" />`;
+        droneHtml += `<circle cx="${tx}" cy="${ty}" r="2.2" fill="#2563eb" stroke="#ffffff" stroke-width="0.7" />`;
+        droneHtml += `<text x="${tx}" y="${droneLabelY}" text-anchor="middle" font-size="2.7" font-weight="700" fill="#1d4ed8">Drone (sim)</text>`;
+      }
+      svg.innerHTML = rectsHtml + labelsHtml + droneHtml;
+    }
+
+    function renderReplay(idx) {
+      const slider = document.getElementById("replay-slider");
+      if (!framesData.length) {
+        slider.max = 0;
+        document.getElementById("replay-caption").textContent = "No patrol sightings recorded yet.";
+        document.getElementById("replay-zone-pill").textContent = "—";
+        document.getElementById("replay-time").textContent = "--:--";
+        renderPropertyMap(null);
+        return;
+      }
+      replayIndex = Math.max(0, Math.min(idx, framesData.length - 1));
+      slider.max = framesData.length - 1;
+      slider.value = replayIndex;
+
+      const f = framesData[replayIndex];
+      document.getElementById("replay-caption").textContent = f.log_line;
+      document.getElementById("replay-zone-pill").textContent = zoneLabel(f.zone);
+      document.getElementById("replay-time").textContent = fmtTime(f.timestamp);
+      renderPropertyMap(f);
+    }
+
+    function scrubTo(idx) {
+      stopPlay();
+      renderReplay(idx);
+    }
+
+    function stopPlay() {
+      if (playTimer) {
+        clearInterval(playTimer);
+        playTimer = null;
+      }
+      document.getElementById("play-btn").textContent = "▶ Play";
+    }
+
+    function togglePlay() {
+      if (playTimer) {
+        stopPlay();
+        return;
+      }
+      if (!framesData.length) return;
+      document.getElementById("play-btn").textContent = "❚❚ Pause";
+      playTimer = setInterval(() => {
+        const next = (replayIndex + 1) % framesData.length;
+        renderReplay(next);
+      }, 1500);
+    }
+
+    /* History Tab */
+    function renderHistory() {
+      const container = document.getElementById("history-list");
+      const showTech = document.getElementById("show-tech-toggle").checked;
+      if (!historyItems.length) {
+        container.innerHTML = `<div class="empty-state"><strong>No matching sightings</strong>Try another keyword or clear your filter.</div>`;
+        return;
+      }
+      container.innerHTML = historyItems.map(f => {
+        const matchedSup = suppressedData.find(s => (s.frame_ids || []).includes(f.frame_id));
+        const badge = matchedSup
+          ? `<span class="pill-muted">Handled automatically</span>`
+          : `<span class="pill-muted">${esc(zoneLabel(f.zone))}</span>`;
+        return `
+          <div class="history-item">
+            <div>
+              <div style="font-weight:600;font-size:14px;">${esc(f.log_line)}</div>
+              ${matchedSup ? `<div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${esc(matchedSup.suppressed_reason)}</div>` : ""}
+              ${showTech ? `<div style="font-size:12px;color:var(--text-muted);margin-top:3px;">ID: <code>${esc(f.frame_id)}</code> • Telemetry: ${esc(f.telemetry_status)}</div>` : ""}
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              ${badge}
+              <button class="link-btn" onclick="jumpToFrame('${esc(f.frame_id)}')">Map →</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function runHistorySearch() {
+      const q = document.getElementById("search-input").value.trim();
+      const url = q ? `/api/events?q=${encodeURIComponent(q)}` : "/api/events";
+      try {
+        historyItems = await fetch(url).then(r => r.json());
+        renderHistory();
+      } catch {
+        document.getElementById("history-list").innerHTML = `<div class="empty-state"><strong>Search failed</strong>Please try again.</div>`;
+      }
+    }
+
+    function quickSearch(term) {
+      document.getElementById("search-input").value = term;
+      runHistorySearch();
+    }
+
+    function clearHistorySearch() {
+      document.getElementById("search-input").value = "";
+      runHistorySearch();
+    }
+
+    /* Ask Tab */
+    function askPreset(q) {
+      document.getElementById("ask-input").value = q;
+      submitAsk();
+    }
+
+    async function submitAsk() {
+      const q = document.getElementById("ask-input").value.trim();
+      const box = document.getElementById("ask-result");
+      if (!q) return;
+      box.className = "empty-state";
+      box.innerHTML = "<strong>Checking patrol records...</strong>";
+      try {
+        const res = await fetch("/api/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question: q }),
+        }).then(r => r.json());
+        const cits = res.citations || [];
+        box.className = "";
+        box.innerHTML = `
+          <div style="padding:14px 16px;background:var(--surface-muted);border-radius:10px;border:1px solid var(--border);">
+            <div style="font-size:15px;font-weight:600;margin-bottom:8px;">${esc(res.answer)}</div>
+            ${cits.length ? `
+              <div style="font-size:13px;color:var(--text-muted);margin-bottom:6px;">Supporting sightings:</div>
+              <div style="display:grid;gap:6px;">
+                ${cits.map(c => `
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#fff;padding:8px 10px;border-radius:8px;border:1px solid var(--border);">
+                    <span style="font-size:13px;">${esc(c.log_line)}</span>
+                    <button class="link-btn" onclick="jumpToFrame('${esc(c.frame_id)}')">Show on map →</button>
+                  </div>
+                `).join("")}
+              </div>
+            ` : ""}
+          </div>`;
+      } catch {
+        box.className = "empty-state";
+        box.innerHTML = "<strong>Could not answer right now</strong>Please try again.";
+      }
+    }
+
+    /* Try It Tab */
+    async function sendTrySteps(steps) {
+      const box = document.getElementById("try-result");
+      box.className = "empty-state";
+      box.innerHTML = "<strong>Running scenario check...</strong>";
+      try {
+        await fetch("/api/try/reset", { method: "POST", headers: { "X-Session-Id": trySessionId } });
+        let lastRes = null;
+        for (const step of steps) {
+          const r = await fetch("/api/try/frame", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Session-Id": trySessionId },
+            body: JSON.stringify(step),
+          });
+          lastRes = await r.json();
+        }
+        renderTryOutcome(lastRes);
+      } catch {
+        box.className = "empty-state";
+        box.innerHTML = "<strong>Scenario failed</strong>Check connection and try again.";
+      }
+    }
+
+    function runPreset(name) {
+      if (name === "night_loiterer") {
+        document.getElementById("try-text").value = "Person loitering at main gate";
+        document.getElementById("try-zone").value = "main_gate";
+        document.getElementById("try-time").value = "2026-12-14T00:01:05Z";
+        document.getElementById("try-dur").value = "";
+        sendTrySteps([
+          { text: "Person spotted at main gate", zone: "main_gate", timestamp: "2026-12-14T00:00:00Z" },
+          { text: "Person loitering at main gate", zone: "main_gate", timestamp: "2026-12-14T00:01:05Z" },
+        ]);
+      } else if (name === "smoke") {
+        document.getElementById("try-text").value = "Smoke rising near courtyard";
+        document.getElementById("try-zone").value = "courtyard";
+        document.getElementById("try-time").value = "2026-12-14T16:05:00Z";
+        document.getElementById("try-dur").value = "";
+        sendTrySteps([{ text: "Smoke rising near courtyard", zone: "courtyard", timestamp: "2026-12-14T16:05:00Z" }]);
+      } else if (name === "resident_car") {
+        document.getElementById("try-text").value = "Silver Honda Accord plate OAK-104 spotted in driveway";
+        document.getElementById("try-zone").value = "driveway";
+        document.getElementById("try-time").value = "2026-12-14T01:15:00Z";
+        document.getElementById("try-dur").value = "";
+        sendTrySteps([{ text: "Silver Honda Accord plate OAK-104 spotted in driveway", zone: "driveway", timestamp: "2026-12-14T01:15:00Z" }]);
+      } else if (name === "lookalike") {
+        document.getElementById("try-text").value = "Silver Honda Accord plate XYZ-999 spotted in driveway";
+        document.getElementById("try-zone").value = "driveway";
+        document.getElementById("try-time").value = "2026-12-14T02:15:00Z";
+        document.getElementById("try-dur").value = "";
+        sendTrySteps([{ text: "Silver Honda Accord plate XYZ-999 spotted in driveway", zone: "driveway", timestamp: "2026-12-14T02:15:00Z" }]);
+      }
+    }
+
+    async function submitTryCustom() {
+      const text = document.getElementById("try-text").value.trim();
+      if (!text) return;
+      const durVal = document.getElementById("try-dur").value;
+      const payload = {
+        text,
+        zone: document.getElementById("try-zone").value,
+        timestamp: document.getElementById("try-time").value || null,
+        duration_seconds: durVal ? Number(durVal) : null,
+      };
+      const box = document.getElementById("try-result");
+      box.className = "empty-state";
+      box.innerHTML = "<strong>Running check...</strong>";
       const res = await fetch("/api/try/frame", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Session-Id": sessionId },
-        body: JSON.stringify(body),
+        headers: { "Content-Type": "application/json", "X-Session-Id": trySessionId },
+        body: JSON.stringify(payload),
       }).then(r => r.json());
-      document.getElementById("try-out").textContent = JSON.stringify(res, null, 2);
+      renderTryOutcome(res);
     }
+
+    function renderTryOutcome(res) {
+      const box = document.getElementById("try-result");
+      const alerts = res.all_session_alerts || [];
+      const fused = res.fused_frame;
+      box.className = "";
+      box.innerHTML = `
+        <div style="display:grid;gap:10px;">
+          <div style="padding:12px 14px;background:var(--surface-muted);border-radius:10px;border:1px solid var(--border);">
+            <div style="font-size:13px;color:var(--text-muted);margin-bottom:3px;">Logged sighting (${esc(zoneLabel(fused.zone))})</div>
+            <div style="font-weight:600;">${esc(fused.log_line)}</div>
+          </div>
+          ${alerts.length ? alerts.map(a => `
+            <div class="alert-card sev-${esc(a.severity)}">
+              <div class="alert-head">
+                <span class="sev-badge ${esc(a.severity)}">${esc(SEVERITY_LABEL[a.severity] || a.severity)}</span>
+                <span class="alert-what">${a.status === "SUPPRESSED" ? "Handled automatically (Resident / Delivery)" : esc(plainAlertTitle(a))}</span>
+              </div>
+              <div class="alert-meta">${esc(a.suppressed_reason || a.summary)}</div>
+              ${a.status !== "SUPPRESSED" ? `<div class="alert-action"><strong>What to do:</strong> ${esc(a.recommended_action)}</div>` : ""}
+              ${a.history_note ? `<div style="font-size:13px;color:var(--text-muted);">${esc(a.history_note)}</div>` : ""}
+            </div>
+          `).join("") : `<div class="empty-state"><strong>No alert raised</strong>This sighting looks normal for the time and location.</div>`}
+        </div>`;
+    }
+
     async function resetTry() {
-      const res = await fetch("/api/try/reset", { method: "POST", headers: { "X-Session-Id": sessionId } }).then(r => r.json());
-      document.getElementById("try-out").textContent = JSON.stringify(res, null, 2);
+      await fetch("/api/try/reset", { method: "POST", headers: { "X-Session-Id": trySessionId } });
+      const box = document.getElementById("try-result");
+      box.className = "empty-state";
+      box.innerHTML = `<strong>Session reset</strong>Pick a preset above or enter a new sighting.`;
     }
-    loadInitial();
+
+    loadAll().then(() => {
+      const params = new URLSearchParams(window.location.search);
+      const tab = params.get("tab");
+      if (tab && ["overview", "history", "ask", "try"].includes(tab)) {
+        switchTab(tab);
+      }
+      const why = params.get("why");
+      if (why !== null) {
+        const el = document.getElementById("why-" + why);
+        if (el) el.classList.remove("hidden");
+      }
+    });
   </script>
 </body>
 </html>
