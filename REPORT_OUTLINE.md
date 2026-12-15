@@ -36,10 +36,10 @@
 - **5-Sentence Held-Out Test:**
   - Stage 1 (Keyword parser, unseen): `3/5` (`H2` & `H3` failed)
   - Stage 2 (Gemini AI parser, unseen): `3/5` (`H2` & `H3` failed)
-  - Stage 3 (After fixes — no longer unseen): `4/5` Keyword & `4/5` AI (`H2` fixed via `480s` stated duration + idling + driveway R5; `H3` `21:30` still `No alert`)
+  - Stage 3 (After fixes — no longer unseen): `3 correct, 1 not understood, 1 failed` (`H2`, `H4`, `H5` correct; `H1` cat/porch wall not recognized, so it happens to produce the expected `No alert`; `H3` failed because its `21:30` gate-latch attempt is outside `22:00–05:00` and no latch-tampering rule exists)
 - **`property.mp4` Real Video (`data/video_frames/`):**
   - 8 sampled frames (`avg 3,543.2 ms` Gemini latency, `~771` output chars/call, `0` alerts).
-  - Owner-ticked accuracy: `[Insert owner's ticked % / Not rated yet from data/property_human_ticks.json]`.
+  - Owner-ticked accuracy (`data/property_human_ticks.json`): **100% (`8/8` frames ticked by the owner, `2` missed objects, `0` invented objects)**.
 
 ## 6. AI Tool Usage & Human Oversight
 - Recorded in `AI_USAGE.md` and `DECISIONS.md` (`D001`–`D012`).
@@ -47,4 +47,4 @@
 
 ## 7. Tools New to Me & Next Steps
 - **New tools/patterns learned:** SQLite FTS5 + `json_each` indexing, Gemini REST `functionDeclarations` tool-calling loop, content+crop SHA256 disk caching for zero-quota VLM demos, Render Docker deployment (`render.yaml`).
-- **Next steps / Scale design:** Edge frame-difference gating (`70%–85%` static frame reduction -> `~$0.10–$0.20 / drone-hour` vs `~$0.66 / drone-hour` fixed 5s sampling using measured calls and `$0.30/$2.50` per 1M `gemini-3.5-flash-lite` tokens), Postgres multi-site migration, real drone MAVLink/SDK telemetry stream, dedicated night/perimeter property video benchmark.
+- **Next steps / Scale design:** Edge frame-difference gating (estimated `70%–85%` static frame reduction, unmeasured assumption -> **estimated `~$0.10–$0.20 / drone-hour`** vs **estimated `~$0.66 / drone-hour`** for fixed 5s sampling, based on measured cache calls, estimated `~300` prompt + estimated `~195` output + estimated `1,120` image tokens, and `$0.30/$2.50` per 1M `gemini-3.5-flash-lite` tokens), Postgres multi-site migration, real drone MAVLink/SDK telemetry stream, dedicated night/perimeter property video benchmark.

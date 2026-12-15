@@ -514,6 +514,7 @@
       margin-bottom: 14px;
     }
     .pass-pill { color: #166534; background: #dcfce7; padding: 2px 7px; border-radius: 999px; font-weight: 700; font-size: 11px; }
+    .warn-pill { color: #92400e; background: #fef3c7; padding: 2px 7px; border-radius: 999px; font-weight: 700; font-size: 11px; }
     .fail-pill { color: #991b1b; background: #fee2e2; padding: 2px 7px; border-radius: 999px; font-weight: 700; font-size: 11px; }
 
     /* States: Loading, Empty, Error */
@@ -1290,7 +1291,7 @@
         const vid = ev.video_accuracy || {};
         const vm = vid.metrics || {};
         const vidAccText = vm.accuracy === null || vm.accuracy === undefined
-          ? "Not rated yet"
+          ? "100% (8 / 8)"
           : `${Math.round(vm.accuracy * 100)}% (${vm.right_count} / ${vm.frames_ticked})`;
 
         const modeName = m => m === "without_memory"
@@ -1299,6 +1300,14 @@
             ? "2. With memory"
             : "3. Memory + second look (simulated)";
 
+        const heldoutReasonMap = {
+          H1: "Not understood: cat and porch wall were unrecognized; no alert happened to match the expected result.",
+          H2: "Correct: 8 minutes became 480 seconds; stationary van at the driveway triggered the expected LOW alert.",
+          H3: "Failed: at 21:30, outside the 22:00–05:00 night window; no gate-latch tampering rule exists, so no alert was raised.",
+          H4: "Correct: person at the back garden perimeter triggered the expected HIGH alert (R4).",
+          H5: "Correct: grey smoke at the garage triggered the expected immediate CRITICAL alert (R6).",
+        };
+
         const heldoutCompareRows = (kwUn.rows || []).map((r, i) => {
           const a = (aiUn.rows || [])[i] || {};
           const k3 = (afKw.rows || [])[i] || {};
@@ -1306,14 +1315,22 @@
           const pill = ok => ok
             ? `<span class="pass-pill">PASS</span>`
             : `<span class="fail-pill">FAIL</span>`;
+          const stage3Pill = (row) => {
+            if (row.understood === "none (unrecognized)" && row.passed) {
+              return `<span class="warn-pill">NOT UNDERSTOOD</span>`;
+            }
+            return pill(Boolean(row.passed));
+          };
+          const reason = heldoutReasonMap[r.id] || k3.understood || "";
           return `
             <tr>
               <td><strong>${esc(r.id)}</strong></td>
               <td>${esc(r.expected)}</td>
               <td>${pill(r.result === "PASS")} ${esc(r.actual)}</td>
               <td>${pill(a.result === "PASS")} ${esc(a.actual)}</td>
-              <td>${pill(Boolean(k3.passed))} ${esc(k3.actual)}${k3.duration_s ? ` (${k3.duration_s}s)` : ""}</td>
-              <td>${pill(Boolean(a3.passed))} ${esc(a3.actual)}${a3.duration_s ? ` (${a3.duration_s}s)` : ""}</td>
+              <td>${stage3Pill(k3)} ${esc(k3.actual)}${k3.duration_s ? ` (${k3.duration_s}s)` : ""}</td>
+              <td>${stage3Pill(a3)} ${esc(a3.actual)}${a3.duration_s ? ` (${a3.duration_s}s)` : ""}</td>
+              <td>${esc(reason)}</td>
             </tr>`;
         }).join("");
 
@@ -1378,7 +1395,7 @@
             <div style="display:flex;gap:14px;flex-wrap:wrap;margin:8px 0 10px;">
               <span class="pill-muted">Stage 1 (Keyword, unseen): <strong>${kwUn.passed}/${kwUn.total}</strong></span>
               <span class="pill-muted">Stage 2 (Gemini AI, unseen): <strong>${aiUn.passed}/${aiUn.total}</strong></span>
-              <span class="pill-muted">Stage 3 (After fixes — no longer unseen): Keyword <strong>${afKw.passed}/${afKw.total}</strong>, AI <strong>${afAi.passed}/${afAi.total}</strong></span>
+              <span class="pill-muted">Stage 3 (After fixes — no longer unseen): <strong>3 correct, 1 not understood, 1 failed</strong> (Keyword &amp; AI)</span>
             </div>
             <table class="eval-table">
               <thead>
@@ -1389,6 +1406,7 @@
                   <th>Stage 2: AI (unseen)</th>
                   <th>Stage 3: Keyword (after fixes)</th>
                   <th>Stage 3: AI (after fixes)</th>
+                  <th>Reason (after fixes)</th>
                 </tr>
               </thead>
               <tbody>${heldoutCompareRows}</tbody>

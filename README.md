@@ -80,17 +80,17 @@ flowchart LR
 ### 2. Five-Sentence Held-Out Test (Unseen -> AI -> After Fixes)
 To avoid circular evaluation, 5 novel plain-English sentences (`H1`–`H5`) were run verbatim in isolated sessions before any fixes (`data/heldout_results.md`, `data/heldout_ai_results.md`), then re-run via `python -m scripts.eval_heldout_after_fixes` (`data/heldout_after_fixes_results.json`):
 
-| Stage | Score | Passed | Failed (and why) |
+| Stage | Score | Passed / Status | Failed / Notes |
 |---|---:|---|---|
 | **Stage 1: Original keyword parser (unseen, 0 fixes)** | **3 / 5** | `H1`, `H4`, `H5` | `H2` (no stated duration extraction, `"idles"`/`"driveway entrance"` not handled in R5); `H3` (`21:30` before `22:00` night window, no latch-tampering rule). |
 | **Stage 2: Gemini AI parser (unseen, 0 fixes)** | **3 / 5** | `H1`, `H4`, `H5` | `H2` (same duration/R5 gap); `H3` (mapped `"side gate"` -> `perimeter`, triggering `HIGH` instead of `MEDIUM`). |
-| **Stage 3: After general fixes *(no longer unseen)*** | **4 / 5** (Keyword & AI) | `H1`, `H2`, `H4`, `H5` | `H3` still returns `No alert` (`21:30` is outside the owner-approved `22:00–05:00` night window and no gate-tampering rule was added). |
+| **Stage 3: After general fixes *(no longer unseen)*** | **3 correct, 1 not understood, 1 failed** | Correct: `H2`, `H4`, `H5` | `H1` **not understood** (`"cat"` / `"porch wall"` are not recognized, so it happens to produce the expected `No alert`); `H3` **failed** (the `21:30` gate-latch attempt is outside the `22:00–05:00` night window, and there is no latch-tampering rule). |
 
 ### 3. Real Drone Video (`property.mp4` — Pexels #17170558)
 - **Clip:** 42.8s daytime suburban aerial orbit, sampled into **8** frames (`data/video_frames/pf_001.jpg`–`pf_008.jpg`) with simulated orbiting telemetry.
-- **Vision provider:** `gemini-3.5-flash-lite` (cached in `data/cache/`, `avg latency: 3,543.2 ms`, `0` alerts raised on daytime parked street cars/trucks—no synthetic night/people injected).
-- **Groq comparison:** Skipped by owner decision (Groq `qwen/qwen3.8-27b` 8,000 TPM cap documented in `DECISIONS.md`; no Groq key configured). *(An archived early motorway clip benchmark remains in `data/video_eval_results.json` strictly as historical reference.)*
-- **Human-verified accuracy:** Strictly computed from the property owner's ticks on `/labels-review` (`"Not rated yet"` until ticked locally and committed in `data/property_human_ticks.json`).
+- **Vision provider:** `gemini-3.5-flash-lite` only (cached in `data/cache/`, `avg latency: 3,543.2 ms`, `0` alerts raised on daytime parked street cars/trucks—no synthetic night/people injected).
+- **Groq fallback:** Code written in `watchkeeper/llm.py` (`qwen/qwen3.8-27b`), **not benchmarked** on `property.mp4` by owner decision (`DECISIONS.md`; `8,000 TPM` free limit noted). *(An archived early motorway clip experiment remains in `data/video_eval_results.json` strictly as historical reference.)*
+- **Human-verified accuracy:** **100% (`8/8` frames ticked by the owner, `2` missed objects, `0` invented objects)** from [data/property_human_ticks.json](data/property_human_ticks.json).
 
 ---
 
@@ -108,12 +108,12 @@ To avoid circular evaluation, 5 novel plain-English sentences (`H1`–`H5`) were
 To scale from 1 drone/property to **100+ properties & active patrol drones**:
 1. **Ingestion & cheap gate:** RTSP/WebRTC edge streams push keyframes + signed telemetry to a durable queue (NATS/Kafka). Run lightweight OpenCV pixel-diff/MOG2 motion + SSIM filtering **on-edge** so unchanged hovering/cruising frames never hit the VLM.
 2. **State & multi-tenancy:** Replace single-file SQLite (`seed.db`) with **PostgreSQL** partitioned by `(site_id, timestamp)` + indexed JSONB/FTS (adding `pgvector` only if cross-site visual Re-ID is later added). Load `property.yaml` / `rules.yaml` per `site_id`.
-3. **Estimated Cost per Drone-Hour (from Measured Calls & Official Gemini Pricing):**
-   - **Measured baseline (`property.mp4` `vision-v2` cache):** `8` VLM calls across `42.8s` (5s sampling) -> `avg 3,543.2 ms` latency and `avg 771.4` output chars (`~195` output tokens).
-   - **Token assumption per call (`gemini-3.5-flash-lite`):** ~300 system prompt tokens + `1,120` high-res image tokens (official `ai.google.dev` Gemini 3+ default) = **1,420 input tokens** + **195 output tokens**.
-   - **Official `gemini-3.5-flash-lite` rates (`ai.google.dev`):** `$0.30 / 1M` input tokens, `$2.50 / 1M` output tokens -> **`~$0.000914` per VLM call**.
-   - **Fixed 5s sampling (no change detection):** `720 calls/drone-hour` x `$0.000914` ≈ **`$0.66 / drone-hour`**.
-   - **With cheap edge change detection skipping 70%–85% static frames:** `108–216 calls/drone-hour` ≈ **`$0.10 – $0.20 / drone-hour`** (dropping further if `media_resolution=low` at 280 image tokens is used for first-pass sweeps and `high` 1,120 tokens only for second-look crops).
+3. **Estimated Cost per Drone-Hour (from Measured Calls, Estimated Tokens & Unmeasured Skip Assumptions):**
+   - **Measured baseline (`property.mp4` `vision-v2` cache):** `8` VLM calls across `42.8s` (5s sampling) -> `avg 3,543.2 ms` latency and `avg 771.4` output chars (`1,149`-char system prompt).
+   - **Estimated token count per call (`gemini-3.5-flash-lite`):** estimated `~300` system-prompt tokens (`~4 chars/token`) + estimated `1,120` high-resolution image tokens (official `ai.google.dev` Gemini 3+ default) = **estimated `~1,420` input tokens** + **estimated `~195` output tokens** (`771.4 / 4`). *(Exact Gemini `usageMetadata` token counts were not logged.)*
+   - **Official `gemini-3.5-flash-lite` rates (`ai.google.dev`):** `$0.30 / 1M` input tokens, `$2.50 / 1M` output tokens -> **estimated `~$0.000914` per VLM call**.
+   - **Fixed 5s sampling (no change detection):** `720 calls/drone-hour` x estimated `$0.000914` ≈ **estimated `$0.66 / drone-hour`**.
+   - **With cheap edge change detection (unmeasured assumption: estimated `70%–85%` static frames skipped):** estimated `108–216 calls/drone-hour` ≈ **estimated `$0.10 – $0.20 / drone-hour`** (would drop further if `media_resolution=low` at an estimated `280` image tokens is used for first-pass sweeps and `high` `1,120` estimated image tokens only for second-look crops).
 
 ---
 
